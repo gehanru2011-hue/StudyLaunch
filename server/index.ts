@@ -1,0 +1,590 @@
+import express from "express";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { ServerConfigStatus, StudyEvent } from "../src/types/study.js";
+import { DEFAULT_GEMINI_MODEL, fetchGeminiLearningPack } from "./geminiService.js";
+import {
+  getCalendarAdapterStatus,
+  syncReadOnlyGoogleCalendar,
+} from "./calendarAdapter.js";
+import {
+  callGptChatCompletion,
+  exchangeOpenRouterPkceCode,
+  type GptChatMessage,
+} from "./gptBridgeService.js";
+import {
+  beginChatGptPlanSignIn,
+  callChatGptPlanResponses,
+  completeChatGptPlanSignIn,
+  disconnectChatGptPlan,
+  getChatGptPlanStatus,
+  listChatGptPlanModels,
+} from "./chatgptPlanService.js";
+import { pickBestBilibiliVideo } from "./bilibiliService.js";
+import {
+  adminResetAllProgress,
+  adminToggleEventProgress,
+  changeParentPassword,
+  clearParentSwitchEvents,
+  loadParentConfig,
+  loadParentPolicy,
+  loadParentProgressSnapshot,
+  loadParentSwitchEvents,
+  loginParentWithPassword,
+  parseCookie,
+  recordParentSwitchEvent,
+  saveParentPolicy,
+  saveParentProgressSnapshot,
+  setupInitialParentPassword,
+  updateParentSwitchReturn,
+  verifyParentSessionToken,
+  type ParentAdminPolicy,
+  type ParentProgressSnapshot,
+  type ParentSwitchEvent,
+} from "./parentPortalService.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, "..");
+
+const app = express();
+app.use(express.json({ limit: "2mb" }));
+
+// Health & server config status (never exposes secrets)
+app.get("/api/config", (_req, res) => {
+  const cal = getCalendarAdapterStatus();
+  const payload: ServerConfigStatus & { hasServerOpenAiKey: boolean } = {
+    hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    hasServerOpenAiKey: Boolean(process.env.OPENAI_API_KEY?.trim()),
+    geminiModel: DEFAULT_GEMINI_MODEL,
+    googleCalendarConfigured: cal.googleCalendarConfigured,
+    googleCalendarMode: cal.googleCalendarMode,
+  };
+  res.json(payload);
+});
+
+// Built-in schedule snapshot endpoint
+app.get("/api/schedule", (_req, res) => {
+  try {
+    const schedulePath = path.join(ROOT_DIR, "data", "schedule.json");
+    const raw = fs.readFileSync(schedulePath, "utf-8");
+    res.type("application/json").send(raw);
+  } catch (err) {
+    res.status(500).json({
+      error: "无法读取内置课表快照 data/schedule.json",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+});
+
+// Optional Google Calendar read-only sync endpoint
+app.get("/api/calendar/sync", async (_req, res) => {
+  try {
+    const result = await syncReadOnlyGoogleCalendar();
+    res.json(result);
+  } catch (err) {
+    res.status(502).json({
+      configured: true,
+      error: err instanceof Error ? err.message : "Google Calendar 只读同步失败",
+    });
+  }
+});
+
+// Gemini Grounding learning pack endpoint
+app.post("/api/learning-pack", async (req, res) => {
+  const event = req.body?.event as StudyEvent | undefined;
+  if (!event || !event.id || !event.title) {
+    res.status(400).json({ error: "缺少有效的学习事件参数 (event.id, event.title)" });
+    return;
+  }
+
+  if (event.category === "routine") {
+    res.status(400).json({ error: "日常作息事件不触发 Gemini 学习检索。" });
+    return;
+  }
+
+  const serverKey = process.env.GEMINI_API_KEY?.trim();
+  const headerKey =
+    typeof req.headers["x-gemini-api-key"] === "string"
+      ? req.headers["x-gemini-api-key"].trim()
+      : "";
+  const effectiveKey = serverKey || headerKey;
+
+  if (!effectiveKey) {
+    res.status(503).json({
+      code: "MISSING_API_KEY",
+      error:
+        "服务端未配置 GEMINI_API_KEY，且未提供会话级临时密钥。已支持切换至离线站内精准检索降级模式。",
+    });
+    return;
+  }
+
+  try {
+    const pack = await fetchGeminiLearningPack(event, effectiveKey);
+    res.json({ pack, keySource: serverKey ? "server_env" : "session_override" });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gemini 检索调用失败";
+    res.status(502).json({
+      code: "GEMINI_UPSTREAM_ERROR",
+      error: `Gemini 实时检索失败：${message}`,
+    });
+  }
+});
+
+// ── Sign in with ChatGPT (ChatGPT plan usage) OAuth routes ──────────────────
+
+app.get("/api/chatgpt-plan/status", (_req, res) => {
+  res.json(getChatGptPlanStatus());
+});
+
+app.post("/api/chatgpt-plan/sign-in/start", async (req, res) => {
+  try {
+    const browserOrigin =
+      typeof req.body?.origin === "string" ? req.body.origin : req.headers.origin;
+    const start = await beginChatGptPlanSignIn(browserOrigin);
+    res.json(start);
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : "无法初始化 ChatGPT 登录",
+    });
+  }
+});
+
+app.post("/api/chatgpt-plan/sign-in/complete", async (req, res) => {
+  const callbackUrl =
+    typeof req.body?.callbackUrl === "string" ? req.body.callbackUrl : "";
+  if (!callbackUrl.trim()) {
+    res.status(400).json({ error: "请粘贴完整的回调地址" });
+    return;
+  }
+  try {
+    const status = await completeChatGptPlanSignIn(callbackUrl);
+    res.json(status);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "完成 ChatGPT 登录失败",
+    });
+  }
+});
+
+// Local loopback automatic callback page (when running on 127.0.0.1 / localhost)
+app.get("/auth/callback", async (req, res) => {
+  try {
+    const host = req.headers.host || `127.0.0.1:${process.env.PORT || 8080}`;
+    const fullUrl = `http://${host}${req.originalUrl}`;
+    await completeChatGptPlanSignIn(fullUrl);
+    res.redirect("/?chatgpt_plan=connected");
+  } catch (err) {
+    const msg = encodeURIComponent(
+      err instanceof Error ? err.message : "ChatGPT 登录回调处理失败"
+    );
+    res.redirect(`/?chatgpt_plan_error=${msg}`);
+  }
+});
+
+app.get("/api/chatgpt-plan/models", async (req, res) => {
+  try {
+    const refresh = req.query.refresh === "1" || req.query.refresh === "true";
+    const models = await listChatGptPlanModels(refresh);
+    res.json({ models });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : "获取 ChatGPT 模型列表失败",
+    });
+  }
+});
+
+app.post("/api/chatgpt-plan/disconnect", async (_req, res) => {
+  const result = await disconnectChatGptPlan();
+  res.json({ ...result, status: getChatGptPlanStatus() });
+});
+
+// ── Parent Portal (Cross-Device Salted-Hash Password & Progress Sync) ───────
+
+const PARENT_COOKIE_NAME = "sl_parent_session";
+
+function setParentSessionCookie(res: express.Response, token: string): void {
+  const isProd = process.env.NODE_ENV === "production" || Boolean(process.env.K_SERVICE);
+  const attrs = [
+    `${PARENT_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${7 * 24 * 60 * 60}`,
+    ...(isProd ? ["Secure"] : []),
+  ];
+  res.setHeader("Set-Cookie", attrs.join("; "));
+}
+
+app.get("/api/parent/status", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  const authenticated = verifyParentSessionToken(token, config);
+  res.json({ initialized: Boolean(config), authenticated });
+});
+
+app.post("/api/parent/setup", async (req, res) => {
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  try {
+    const { token } = await setupInitialParentPassword(password);
+    setParentSessionCookie(res, token);
+    res.json({ ok: true, initialized: true, authenticated: true });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "设置家长后台密码失败",
+    });
+  }
+});
+
+app.post("/api/parent/login", async (req, res) => {
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  try {
+    const { token } = await loginParentWithPassword(password);
+    setParentSessionCookie(res, token);
+    res.json({ ok: true, authenticated: true });
+  } catch (err) {
+    res.status(401).json({
+      error: err instanceof Error ? err.message : "密码验证失败",
+    });
+  }
+});
+
+app.post("/api/parent/logout", (_req, res) => {
+  res.setHeader(
+    "Set-Cookie",
+    `${PARENT_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+  );
+  res.json({ ok: true });
+});
+
+app.post("/api/parent/change-password", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "请先登录家长后台。" });
+    return;
+  }
+  const currentPassword =
+    typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+  const newPassword =
+    typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+  try {
+    const { token: nextToken } = await changeParentPassword(
+      currentPassword,
+      newPassword
+    );
+    setParentSessionCookie(res, nextToken);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "修改密码失败",
+    });
+  }
+});
+
+app.get("/api/student/sync-state", async (_req, res) => {
+  const [policy, progress] = await Promise.all([
+    loadParentPolicy(),
+    loadParentProgressSnapshot(),
+  ]);
+  res.json({
+    policy,
+    adminRevision: progress.adminRevision || 0,
+    lastModifiedBy: progress.lastModifiedBy || "student",
+    completedIds: progress.completedIds || [],
+    completedKeys: progress.completedKeys || [],
+    updatedAt: progress.updatedAt,
+  });
+});
+
+app.get("/api/parent/dashboard", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "未授权访问家长后台，请先输入密码登录。" });
+    return;
+  }
+  const [progress, policy] = await Promise.all([
+    loadParentProgressSnapshot(),
+    loadParentPolicy(),
+  ]);
+  res.json({ progress, policy });
+});
+
+app.put("/api/parent/policy", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "未授权修改管理员权限，请先登录家长后台。" });
+    return;
+  }
+  const patch = (req.body || {}) as Partial<ParentAdminPolicy>;
+  const policy = await saveParentPolicy(patch);
+  res.json({ ok: true, policy });
+});
+
+app.post("/api/parent/admin-override-progress", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "未授权修改学习进度，请先登录家长后台。" });
+    return;
+  }
+  const mode = req.body?.mode;
+  try {
+    if (mode === "reset") {
+      const progress = await adminResetAllProgress();
+      res.json({ ok: true, progress });
+      return;
+    }
+    if (mode === "toggle") {
+      const eventId = typeof req.body?.eventId === "string" ? req.body.eventId : "";
+      const date = typeof req.body?.date === "string" ? req.body.date : "";
+      const title = typeof req.body?.title === "string" ? req.body.title : "";
+      const subject = typeof req.body?.subject === "string" ? req.body.subject : "综合";
+      const completed = Boolean(req.body?.completed);
+      if (!eventId || !date || !title) {
+        res.status(400).json({ ok: false, error: "缺少课程参数" });
+        return;
+      }
+      const progress = await adminToggleEventProgress({
+        eventId,
+        date,
+        title,
+        subject,
+        completed,
+      });
+      res.json({ ok: true, progress });
+      return;
+    }
+    res.status(400).json({ ok: false, error: "不支持的管理员操作模式" });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "管理员修改进度失败",
+    });
+  }
+});
+
+app.post("/api/parent/report-sync", async (req, res) => {
+  const body = req.body as (ParentProgressSnapshot & { baseAdminRevision?: number }) | undefined;
+  if (!body || !Array.isArray(body.completedIds)) {
+    res.status(400).json({ ok: false, error: "无效的学习进度快照" });
+    return;
+  }
+  try {
+    const baseAdminRevision =
+      typeof body.baseAdminRevision === "number" ? body.baseAdminRevision : undefined;
+    const result = await saveParentProgressSnapshot(body, {
+      isAdmin: false,
+      baseAdminRevision,
+    });
+    if (result.conflict && result.serverProgress) {
+      const policy = await loadParentPolicy();
+      res.status(409).json({
+        ok: false,
+        code: "ADMIN_OVERRIDE_CONFLICT",
+        error: "后台管理员刚刚更新了学习进度，已为你同步最新权威进度。",
+        adminRevision: result.adminRevision,
+        serverProgress: result.serverProgress,
+        policy,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      storage: result.savedCloud ? "firestore" : "local",
+      updatedAt: result.updatedAt,
+      completedCount: result.completedCount,
+      adminRevision: result.adminRevision,
+    });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "同步学习进度失败",
+    });
+  }
+});
+
+app.post("/api/parent/switch-event", async (req, res) => {
+  const body = req.body as ParentSwitchEvent | undefined;
+  if (!body || !body.id || !body.eventId || !body.courseTitle) {
+    res.status(400).json({ error: "缺少切屏记录必要参数" });
+    return;
+  }
+  const saved = await recordParentSwitchEvent(body);
+  res.json({ ok: true, id: saved.id, hasScreenshot: Boolean(saved.screenshotDataUrl) });
+});
+
+app.patch("/api/parent/switch-event/:id", async (req, res) => {
+  const id = req.params.id;
+  const returnAt =
+    typeof req.body?.returnAt === "string"
+      ? req.body.returnAt
+      : new Date().toISOString();
+  const durationSec =
+    typeof req.body?.durationSec === "number" ? req.body.durationSec : 0;
+  await updateParentSwitchReturn(id, returnAt, durationSec);
+  res.json({ ok: true });
+});
+
+app.get("/api/parent/switches", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "未授权访问切屏记录，请先登录家长后台。" });
+    return;
+  }
+  const switches = await loadParentSwitchEvents();
+  res.json({ switches });
+});
+
+app.delete("/api/parent/switches", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "未授权操作，请先登录家长后台。" });
+    return;
+  }
+  await clearParentSwitchEvents();
+  res.json({ ok: true });
+});
+
+// ── Bilibili Reputed Creator Video Picker (GPT + Live Bilibili Search) ──────
+
+app.post("/api/bilibili/pick", async (req, res) => {
+  const event = req.body?.event as StudyEvent | undefined;
+  if (!event || !event.id || !event.title) {
+    res.status(400).json({ error: "缺少学习事件参数 (event)" });
+    return;
+  }
+  if (event.category === "routine") {
+    res.status(400).json({ error: "日常作息不检索教学视频" });
+    return;
+  }
+
+  const headerKey =
+    typeof req.headers["x-gpt-api-key"] === "string"
+      ? req.headers["x-gpt-api-key"].trim()
+      : undefined;
+
+  try {
+    const result = await pickBestBilibiliVideo({
+      event,
+      gptApiKey: headerKey,
+      gptProvider: req.body?.provider,
+      gptBaseUrl: typeof req.body?.baseUrl === "string" ? req.body.baseUrl : undefined,
+      gptModel: typeof req.body?.model === "string" ? req.body.model : undefined,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : "Bilibili 视频检索失败",
+    });
+  }
+});
+
+// ── OpenRouter OAuth PKCE & Unified GPT Chat Bridge ─────────────────────────
+
+app.post("/api/gpt/openrouter-exchange", async (req, res) => {
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  const codeVerifier =
+    typeof req.body?.codeVerifier === "string" ? req.body.codeVerifier.trim() : "";
+
+  if (!code || !codeVerifier) {
+    res.status(400).json({ error: "缺少 OAuth PKCE code 或 codeVerifier" });
+    return;
+  }
+
+  try {
+    const result = await exchangeOpenRouterPkceCode({ code, codeVerifier });
+    res.json(result);
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : "OpenRouter OAuth 授权换取失败",
+    });
+  }
+});
+
+app.post("/api/gpt/chat", async (req, res) => {
+  const messages = req.body?.messages as GptChatMessage[] | undefined;
+  const model = typeof req.body?.model === "string" ? req.body.model : undefined;
+  const provider =
+    req.body?.provider === "chatgpt-plan" ||
+    req.body?.provider === "openrouter" ||
+    req.body?.provider === "openai"
+      ? req.body.provider
+      : undefined;
+  const customBaseUrl =
+    typeof req.body?.baseUrl === "string" ? req.body.baseUrl.trim() : undefined;
+
+  if (!Array.isArray(messages) || messages.length === 0) {
+    res.status(400).json({ error: "缺少对话消息内容 (messages)" });
+    return;
+  }
+
+  // 1. Prefer official ChatGPT plan OAuth connection if active or explicitly selected
+  const planStatus = getChatGptPlanStatus();
+  if (
+    provider === "chatgpt-plan" ||
+    (!provider && planStatus.state === "connected")
+  ) {
+    try {
+      const result = await callChatGptPlanResponses({ messages, model });
+      res.json(result);
+      return;
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : "ChatGPT 套餐调用失败",
+      });
+      return;
+    }
+  }
+
+  // 2. Fallback: OpenRouter OAuth key / OpenAI API Key / compatible relay
+  const serverKey = process.env.OPENAI_API_KEY?.trim();
+  const headerKey =
+    typeof req.headers["x-gpt-api-key"] === "string"
+      ? req.headers["x-gpt-api-key"].trim()
+      : "";
+  const effectiveKey = headerKey || serverKey;
+
+  if (!effectiveKey) {
+    res.status(503).json({
+      code: "MISSING_GPT_KEY",
+      error:
+        "尚未连接 ChatGPT 套餐或 GPT 密钥。请点击「使用 ChatGPT 登录」授权官方套餐额度，或在设置中配置 OpenRouter / OpenAI 密钥。",
+    });
+    return;
+  }
+
+  try {
+    const result = await callGptChatCompletion({
+      messages,
+      model,
+      provider: provider === "openrouter" ? "openrouter" : "openai",
+      baseUrl: customBaseUrl || process.env.OPENAI_BASE_URL,
+      apiKey: effectiveKey,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : "GPT 桥接调用失败",
+    });
+  }
+});
+
+// Serve built SPA in production
+const distDir = path.join(ROOT_DIR, "dist");
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get(/^(?!\/api\/).*/, (_req, res) => {
+    res.sendFile(path.join(distDir, "index.html"));
+  });
+}
+
+const PORT = Number(process.env.PORT || 8080);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`[StudyLaunch] Server listening on http://0.0.0.0:${PORT}`);
+});

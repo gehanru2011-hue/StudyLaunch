@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
+      system-ui, sans-serif;
+    color-scheme: light;
+    /* Apple HIG Semantic System Tokens */
+    --hig-bg-grouped: #f5f5f7;
+    --hig-bg-elevated: #ffffff;
+    --hig-bg-secondary: #fafafa;
+    --hig-label-primary: #1d1d1f;
+    --hig-label-secondary: #6e6e73;
+    --hig-separator: rgba(60, 60, 67, 0.14);
+    --hig-separator-opaque: #e5e5ea;
+    --hig-accent: #0071e3;
+    --hig-accent-hover: #0062c4;
+    --hig-hairline: 1px;
+    --hig-radius-panel: 18px;
+    --hig-radius-card: 13px;
+    --hig-radius-control: 10px;
+    --apple-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --apple-ease-snappy: cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+
+  /* High-DPI / Retina Hairline Borders (Apple HIG 0.5pt physical hairline on 2x/3x displays) */
+  @media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) {
+    :root {
+      --hig-hairline: 0.5px;
+    }
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.98);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--hig-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Apple HIG Utility Classes & Motion System */
+.hig-hairline {
+  border: var(--hig-hairline) solid var(--hig-separator);
+}
+
+.hig-hairline-b {
+  border-bottom: var(--hig-hairline) solid var(--hig-separator);
+}
+
+.hig-hairline-t {
+  border-top: var(--hig-hairline) solid var(--hig-separator);
+}
+
+.hig-glass {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.hig-panel {
+  border: var(--hig-hairline) solid var(--hig-separator);
+  border-radius: var(--hig-radius-panel);
+  background: var(--hig-bg-elevated);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.03);
+  transition: box-shadow 260ms var(--apple-ease), border-color 220ms var(--apple-ease);
+}
+
+.hig-touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.apple-sidebar-shell {
+  transition: width 360ms var(--apple-ease), box-shadow 360ms var(--apple-ease),
+    transform 360ms var(--apple-ease);
+  will-change: width;
+}
+
+.apple-sidebar-content {
+  transition: opacity 240ms var(--apple-ease), transform 320ms var(--apple-ease);
+}
+
+@keyframes higFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hig-fade-up {
+  animation: higFadeUp 340ms var(--apple-ease) both;
+}
+
+/* Subtle Apple-style scrollbars */
+.hig-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(60, 60, 67, 0.22) transparent;
+}
+
+.hig-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.hig-scroll::-webkit-scrollbar-thumb {
+  background: rgba(60, 60, 67, 0.22);
+  border-radius: 9999px;
+}
+
+.hig-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Modern Web Guidance: native <dialog> scroll containment & backdrop styling */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: var(--hig-hairline) solid var(--hig-separator);
+  border-radius: var(--hig-radius-panel);
+  background: var(--hig-bg-elevated);
+  color: var(--hig-label-primary);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+  max-width: min(92vw, 580px);
+  width: 100%;
+  max-height: 88vh;
+  animation: higFadeUp 240ms var(--apple-ease) both;
+}
+
+dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

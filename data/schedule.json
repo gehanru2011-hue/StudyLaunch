@@ -1,0 +1,153 @@
+{
+  "meta": {
+    "source": "StudyLaunch Public Demo Schedule",
+    "timezone": "Asia/Shanghai",
+    "note": "此为公开示例课表（不含任何个人隐私日程）。你可以直接替换本文件，或在网页内拖入 .ics 文件 / 连接个人 Google 日历实时同步。"
+  },
+  "events": [
+    {
+      "id": "demo-d1-routine-1",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "07:30",
+      "endTime": "08:00",
+      "title": "⏰ 起床与晨间整理",
+      "description": "整理桌面，准备好教材、笔记本与错题本。",
+      "category": "routine",
+      "subject": "其他",
+      "completed": false
+    },
+    {
+      "id": "demo-d1-math",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "08:15",
+      "endTime": "09:45",
+      "title": "数学必修一 3.1 函数概念与表示",
+      "description": "掌握函数的三要素（定义域、对应关系、值域），分段函数求值与定义域求解，配套完成教材课后练习。",
+      "category": "study",
+      "subject": "数学",
+      "completed": false
+    },
+    {
+      "id": "demo-d1-break-1",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "09:45",
+      "endTime": "10:05",
+      "title": "☕ 课间休息与远眺护眼",
+      "description": "离开屏幕活动肩颈，补充水分。",
+      "category": "routine",
+      "subject": "其他",
+      "completed": false
+    },
+    {
+      "id": "demo-d1-physics",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "10:05",
+      "endTime": "11:35",
+      "title": "物理必修一 3.1 重力与弹力",
+      "description": "理解重力方向与重心概念，掌握胡克定律 F=kx 及常见接触面弹力方向判断。",
+      "category": "study",
+      "subject": "物理",
+      "completed": false
+    },
+    {
+      "id": "demo-d1-lunch",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "12:00",
+      "endTime": "13:45",
+      "title": "🍱 午餐与午休",
+      "description": "合理饮食并小睡 25 分钟恢复精力。",
+      "category": "routine",
+      "subject": "其他",
+      "completed": false
+    },
+    {
+      "id": "demo-d1-chem",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "14:00",
+      "endTime": "15:30",
+      "title": "化学必修一 2.1 钠及其化合物",
+      "description": "钠与水、氧气反应的实验现象与方程式书写；过氧化钠与水、二氧化碳反应的电子转移分析。",
+      "category": "study",
+      "subject": "化学",
+      "completed": false
+    },
+    {
+      "id": "demo-d1-practice",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "16:00",
+      "endTime": "17:30",
+      "title": "✍️ 习题巩固：数理化当日错题精练",
+      "description": "整理当日三科核心例题，独立重做 6 道典型错题并归纳易错点。",
+      "category": "practice",
+      "subject": "综合",
+      "completed": false
+    },
+    {
+      "id": "demo-d1-evening",
+      "dayLabel": "Day 1",
+      "date": "2026-12-29",
+      "startTime": "19:30",
+      "endTime": "21:00",
+      "title": "🎯 晚间强化：英语阅读精读与高频词复盘",
+      "description": "完成 2 篇高考真题阅读理解，摘录长难句与核心高频词组。",
+      "category": "review",
+      "subject": "英语",
+      "completed": false
+    },
+    {
+      "id": "demo-d2-math",
+      "dayLabel": "Day 2",
+      "date": "2026-12-30",
+      "startTime": "08:15",
+      "endTime": "09:45",
+      "title": "数学必修一 3.2 函数的基本性质（单调性与奇偶性）",
+      "description": "掌握定义法证明函数单调性、判断奇偶性及利用单调性解不等式。",
+      "category": "study",
+      "subject": "数学",
+      "completed": false
+    },
+    {
+      "id": "demo-d2-chinese",
+      "dayLabel": "Day 2",
+      "date": "2026-12-30",
+      "startTime": "10:05",
+      "endTime": "11:35",
+      "title": "语文必修上 文言文实词与断句专题",
+      "description": "精读《劝学》《师说》重点实词、虚词与特殊句式，完成 2 篇文言断句训练。",
+      "category": "study",
+      "subject": "语文",
+      "completed": false
+    },
+    {
+      "id": "demo-d2-review",
+      "dayLabel": "Day 2 消化复盘",
+      "date": "2026-12-30",
+      "startTime": "15:00",
+      "endTime": "17:00",
+      "title": "🟢 阶段消化日复盘与知识思维导图整理",
+      "description": "梳理前两日数学、物理、化学知识脉络，补齐未完成自测清单。",
+      "category": "review",
+      "subject": "综合",
+      "completed": false
+    },
+    {
+      "id": "demo-d3-routine-only",
+      "dayLabel": "Day 3 休整日",
+      "date": "2026-12-31",
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "title": "🏃 户外运动与休整",
+      "description": "当日无固定学科课程，可自行导入 .ics 或手动添加自主学习任务。",
+      "category": "routine",
+      "subject": "其他",
+      "completed": false
+    }
+  ]
+}

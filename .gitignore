@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.parent-portal-local.json
+.firebaserc
+.DS_Store
+*.log
