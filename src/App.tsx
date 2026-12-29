@@ -1509,6 +1509,7 @@ export function App() {
           <div
             onClick={() => setSidebarHovered(true)}
             aria-hidden={sidebarExpanded}
+            data-expanded={sidebarExpanded ? "true" : "false"}
             title="鼠标移入或点击自动展开今日日历"
             className={`apple-sidebar-rail hig-glass hig-hairline hidden cursor-pointer flex-col items-center gap-3 rounded-[20px] py-4 shadow-[0_8px_28px_-10px_rgba(0,0,0,0.1)] hover:border-[#0071E3]/40 hover:shadow-[0_12px_32px_-10px_rgba(0,113,227,0.18)] lg:absolute lg:top-0 lg:left-0 lg:z-10 lg:flex lg:w-[76px] ${
               sidebarExpanded
@@ -1571,10 +1572,11 @@ export function App() {
           {/* Full Calendar Timeline: fixed 420px inner width on desktop prevents text/card reflow during width transition */}
           <div
             aria-hidden={!sidebarExpanded}
+            data-expanded={sidebarExpanded ? "true" : "false"}
             className={`apple-sidebar-content w-full lg:w-[420px] ${
               sidebarExpanded
-                ? "pointer-events-auto opacity-100 translate-x-0"
-                : "lg:pointer-events-none lg:opacity-0 lg:-translate-x-3"
+                ? "pointer-events-auto opacity-100 translate-x-0 scale-100"
+                : "lg:pointer-events-none lg:opacity-0 lg:-translate-x-4 lg:scale-[0.98]"
             }`}
           >
             <ScheduleTimeline
