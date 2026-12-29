@@ -39,10 +39,25 @@
 
 ### 6. 家长管理员最高权限后台（跨设备密码保护）
 - **首次设置密码 + 后续密码登录**（`server/parentPortalService.ts`）：采用 `scrypt` + 16 字节随机盐哈希存储，签发 `HttpOnly` HMAC-SHA256 会话 Cookie（7 天有效）。
-- **实时看板（每 5 秒自动刷新）**：展示寒假/冲刺总进度、今日打卡完成度、自测清单完成数、每日打卡趋势、各学科完成度与切屏监考画廊。
+- **实时看板（每 5 秒自动刷新）**：展示冲刺总进度、今日打卡完成度、自测清单完成数、每日打卡趋势、各学科完成度与切屏监考画廊。
 - **后台管理员最高权限控制中心**：
   - **权限策略开关**：控制「允许学生自行打卡」「允许学生取消打卡」「专注监考强提醒」；
   - **直接核销 / 取消 / 一键重置进度**：管理员按日期直接勾选或取消任意课程进度，采用 `adminRevision` 版本权威机制，修改后学生端自动同步，旧缓存无法覆盖管理员裁决。
+
+### 7. Chrome / Edge Manifest V3 伴随扩展（`extension/`）
+- **自动读取视频播放进度并回传打卡**：在 B 站（`bilibili.com`）与国家中小学智慧教育平台（`basic.smartedu.cn`）播放课程视频时自动采样进度，达到 85% 自动回传 `/api/extension/playback` 为当前课程打卡。
+- **学习期间专注护盾**：开启专注模式后自动隐藏 B 站首页瀑布流与侧边推荐视频，并拦截常见娱乐网站（抖音、微博、小红书、4399、Steam 等），提供一键返回 StudyLaunch 或临时放行 5 分钟。
+- **更强的跨标签与分屏失焦感知**：通过 `chrome.tabs.onActivated` 与 `chrome.windows.onFocusChanged` 精准识别切换标签页、切分屏或切到其他桌面应用，实时同步至后台。
+- **加载方式**：打开 `chrome://extensions` 或 `edge://extensions` → 开启「开发者模式」→ 点击「加载已解压的扩展程序」→ 选择本仓库下的 `extension/` 目录即可使用。
+
+### 8. 消化日 SM-2 间隔重复与错题复盘引擎（`src/utils/spacedRepetition.ts`）
+- 自动汇总 **取消打卡**、**自测清单有未勾选漏项** 以及 **SM-2 遗忘曲线到期** 的课程，生成「消化日智能复习队列」。
+- 支持四档记忆评分（忘记 / 模糊 / 掌握 / 精通），按 SuperMemo-2 算法动态计算记忆因子 `EF` 与下次复习日期。
+
+### 9. 多学生家庭模式 + 四大教材模板库 + AI 自动排课工坊
+- **多学生 / 家庭档案切换**：支持新增多个孩子档案，彼此的课表、打卡进度、自测清单与 SM-2 复习队列完全隔离。
+- **四大教材模板一键导入与分享**：内置 **人教 A 版、人教 B 版、苏教版、北师大版** 课表模板，并支持一键导出脱敏 JSON 模板分享给他人。
+- **AI 教材自动排课 & 内置提示词工坊**：输入教材版本、年级、涵盖学科、开始/结束日期及每日起止学习时间，可一键整合高规格排课提示词复制给任意外部 AI（再粘贴 JSON 导入），或直接调用 `/api/schedule/ai-generate`（支持已连接 AI 或内置教材大纲引擎）一键生成并应用完整课表。
 
 ---
 
@@ -50,11 +65,17 @@
 
 ```text
 .
+├── extension/                       # Chrome / Edge Manifest V3 伴随扩展
+│   ├── manifest.json
+│   ├── background.js
+│   ├── content-study.js
+│   ├── popup.html / popup.css / popup.js
 ├── data/
 │   ├── schedule.json                # 默认课表（开源版为通用示例，可自行替换）
 │   └── schedule.example.json        # 课表数据结构模板
 ├── server/
 │   ├── index.ts                     # Express 5 后端 API 与静态资源托管
+│   ├── aiScheduleService.ts         # AI + 教材大纲自动排课引擎
 │   ├── geminiService.ts             # Gemini Search Grounding 学习直达包
 │   ├── bilibiliService.ts           # B 站高口碑视频检索与相关性过滤
 │   ├── smartEduService.ts           # 国家中小学智慧教育平台视频解析
@@ -65,10 +86,14 @@
 ├── src/
 │   ├── App.tsx                      # 主应用与 Apple 自动折叠日历侧边栏
 │   ├── index.css                    # Apple HIG 样式令牌与弹簧动画系统
+│   ├── data/scheduleTemplates.ts    # 四大教材模板与多学生档案定义
+│   ├── utils/spacedRepetition.ts    # SM-2 间隔重复与消化日队列算法
 │   ├── components/
-│   │   ├── HeaderBar.tsx            # 顶栏（日期、时区、手动同步、后台入口）
+│   │   ├── HeaderBar.tsx            # 顶栏（日期、时区、手动同步、AI排课、后台）
 │   │   ├── ScheduleTimeline.tsx     # 日程时间轴（直达视频、确认/取消打卡）
 │   │   ├── LearningPackPanel.tsx    # 学习直达包、专注计时与 AI 课堂面板
+│   │   ├── DigestReviewPanel.tsx    # 消化日 SM-2 间隔重复复盘队列组件
+│   │   ├── AiScheduleBuilderModal.tsx # AI 排课、提示词工坊、模板库与多学生弹窗
 │   │   ├── ParentDashboard.tsx      # 家长管理员最高权限后台与监考画廊
 │   │   ├── AiTutorBridgePanel.tsx   # GPT 桥接课堂组件
 │   │   ├── ZenFocusOverlay.tsx      # 沉浸式专注空间
@@ -80,7 +105,7 @@
 │       └── googleAuth.ts            # Google Calendar OAuth 客户端封装
 ├── firestore.rules                  # Firestore 安全规则
 ├── firebase-applet-config.json      # Firebase 前端配置占位文件
-└── tests/core.test.ts               # 核心工具单元测试
+└── tests/core.test.ts               # 核心工具与 SM-2 / 排课引擎单元测试
 ```
 
 ---

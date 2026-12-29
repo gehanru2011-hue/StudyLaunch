@@ -43,6 +43,10 @@ import {
   type ParentProgressSnapshot,
   type ParentSwitchEvent,
 } from "./parentPortalService.js";
+import {
+  generateScheduleWithOptionalAi,
+  type AiScheduleRequest,
+} from "./aiScheduleService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,6 +54,25 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 
 const app = express();
 app.use(express.json({ limit: "2mb" }));
+
+// Allow Chrome/Edge companion extension requests to /api/extension/*
+app.use("/api/extension", (req, res, next) => {
+  const origin = req.headers.origin || "";
+  if (
+    origin.startsWith("chrome-extension://") ||
+    origin.startsWith("moz-extension://") ||
+    origin.startsWith("http://localhost")
+  ) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  }
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
 
 // Health & server config status (never exposes secrets)
 app.get("/api/config", (_req, res) => {
@@ -449,6 +472,112 @@ app.delete("/api/parent/switches", async (req, res) => {
   }
   await clearParentSwitchEvents();
   res.json({ ok: true });
+});
+
+// ── Chrome / Edge Companion Extension Endpoints ─────────────────────────────
+
+app.post("/api/extension/playback", async (req, res) => {
+  const { eventId, courseTitle, subject, date, autoComplete, percent, platform } =
+    (req.body || {}) as {
+      eventId?: string;
+      courseTitle?: string;
+      subject?: string;
+      date?: string;
+      autoComplete?: boolean;
+      percent?: number;
+      platform?: string;
+    };
+
+  try {
+    if (autoComplete && eventId) {
+      const progress = await adminToggleEventProgress({
+        eventId,
+        date: date || new Date().toISOString().slice(0, 10),
+        title: `${courseTitle || "伴随扩展自动打卡"} (${platform || "video"} ${percent || 85}%)`,
+        subject: subject || "综合",
+        completed: true,
+      });
+      res.json({ ok: true, autoCompleted: true, adminRevision: progress.adminRevision });
+      return;
+    }
+    res.json({ ok: true, autoCompleted: false, receivedPercent: percent || 0 });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "处理播放进度失败",
+    });
+  }
+});
+
+app.post("/api/extension/distraction", async (req, res) => {
+  const { eventId, courseTitle, subject, reason, targetHost, timestamp } =
+    (req.body || {}) as {
+      eventId?: string;
+      courseTitle?: string;
+      subject?: string;
+      reason?: string;
+      targetHost?: string;
+      timestamp?: string;
+    };
+  if (!eventId) {
+    res.status(400).json({ ok: false, error: "缺少 eventId" });
+    return;
+  }
+  const label =
+    reason === "window_blur"
+      ? `[扩展感知·切分屏/失焦] ${courseTitle || eventId}`
+      : `[扩展感知·切标签→${targetHost || "外部"}] ${courseTitle || eventId}`;
+  await recordParentSwitchEvent({
+    id: `ext-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    eventId,
+    courseTitle: label,
+    subject: subject || "综合",
+    awayAt: timestamp || new Date().toISOString(),
+  });
+  res.json({ ok: true });
+});
+
+// ── AI Textbook Schedule Generator ──────────────────────────────────────────
+
+app.post("/api/schedule/ai-generate", async (req, res) => {
+  const body = req.body as Partial<AiScheduleRequest> & {
+    baseUrl?: string;
+    model?: string;
+  };
+  if (!body?.startDate || !body?.endDate) {
+    res.status(400).json({ error: "请提供开始日期与结束日期" });
+    return;
+  }
+  const apiKey =
+    typeof req.headers["x-gpt-api-key"] === "string"
+      ? req.headers["x-gpt-api-key"].trim()
+      : undefined;
+  try {
+    const result = await generateScheduleWithOptionalAi(
+      {
+        textbookEdition: body.textbookEdition || "人教A版",
+        grade: body.grade || "高一",
+        subjects: Array.isArray(body.subjects) && body.subjects.length
+          ? body.subjects
+          : ["数学", "物理", "化学"],
+        startDate: body.startDate,
+        endDate: body.endDate,
+        dailyStartTime: body.dailyStartTime || "08:00",
+        dailyEndTime: body.dailyEndTime || "21:30",
+        lunchStartTime: body.lunchStartTime || "12:00",
+        lunchEndTime: body.lunchEndTime || "13:45",
+        digestEveryDays: body.digestEveryDays || 3,
+        customGoal: body.customGoal,
+      },
+      { openaiApiKey: apiKey, baseUrl: body.baseUrl, model: body.model }
+    );
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "生成课表失败",
+    });
+  }
 });
 
 // ── Bilibili Reputed Creator Video Picker (GPT + Live Bilibili Search) ──────

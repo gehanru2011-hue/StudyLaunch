@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "StudyLaunch 伴随学习助手",
+  "version": "1.0.0",
+  "description": "自动读取 B 站与国家中小学智慧教育平台视频播放进度回传 StudyLaunch 打卡，学习期间屏蔽推荐与娱乐站，精准感知跨标签与分屏切窗。",
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://*.bilibili.com/*",
+    "https://basic.smartedu.cn/*",
+    "https://*.run.app/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://www.douyin.com/*",
+    "https://weibo.com/*",
+    "https://www.xiaohongshu.com/*",
+    "https://www.4399.com/*",
+    "https://store.steampowered.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "StudyLaunch 伴随学习助手"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.bilibili.com/*",
+        "https://basic.smartedu.cn/*",
+        "https://*.run.app/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://www.douyin.com/*",
+        "https://weibo.com/*",
+        "https://www.xiaohongshu.com/*",
+        "https://www.4399.com/*",
+        "https://store.steampowered.com/*"
+      ],
+      "js": [
+        "content-study.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

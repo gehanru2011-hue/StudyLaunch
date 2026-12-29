@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudyLaunch 伴随学习助手</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div>
+          <h1>StudyLaunch 助手</h1>
+          <p class="sub">进度自动回传 · 推荐屏蔽 · 跨窗感知</p>
+        </div>
+        <span id="focus-badge" class="badge">待机</span>
+      </header>
+
+      <section class="card">
+        <div class="row">
+          <div>
+            <div class="label">学习专注护盾</div>
+            <div class="hint">屏蔽 B 站推荐与娱乐站，开启跨窗切屏感知</div>
+          </div>
+          <input id="focus-toggle" type="checkbox" class="toggle" />
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="label">当前视频播放回传</div>
+        <div id="video-title" class="meta">暂未检测到 B 站 / 智慧教育平台播放</div>
+        <div class="progress-track">
+          <div id="video-bar" class="progress-fill"></div>
+        </div>
+        <div class="row compact">
+          <span id="video-percent" class="hint">0%</span>
+          <span id="sync-status" class="hint">达到 85% 自动打卡</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="label">切窗与分屏感知统计</div>
+        <div class="stats">
+          <div class="stat">
+            <span class="stat-val" id="away-count">0</span>
+            <span class="hint">跨标签切出</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val" id="blur-count">0</span>
+            <span class="hint">失焦/切分屏</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <label class="label" for="server-url">StudyLaunch 服务端地址</label>
+        <input id="server-url" type="url" class="input" placeholder="https://..." />
+        <div class="actions">
+          <button id="save-btn" type="button" class="btn primary">保存配置</button>
+          <button id="open-btn" type="button" class="btn">打开 StudyLaunch</button>
+        </div>
+      </section>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

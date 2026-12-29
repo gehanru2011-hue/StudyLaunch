@@ -4,6 +4,11 @@ import type { StudyEvent } from "../src/types/study.js";
 import { parseIcsContent } from "../src/utils/icsParser.js";
 import { convertFromShanghai, formatChineseDate } from "../src/utils/timezone.js";
 import { buildOfflineFallbackPack } from "../src/utils/fallbackPack.js";
+import {
+  buildDigestReviewQueue,
+  computeNextSm2,
+} from "../src/utils/spacedRepetition.js";
+import { generateLocalTextbookSchedule } from "../server/aiScheduleService.js";
 
 describe("timezone utilities", () => {
   it("converts Asia/Shanghai to Asia/Tokyo (+1h) and UTC (-8h) accurately", () => {
@@ -109,5 +114,81 @@ describe("offline fallback learning pack", () => {
       pack.directResources.every((r) => r.sourceType === "search_redirect")
     ).toBe(true);
     expect(pack.practiceChecklist.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("SM-2 spaced repetition & digest day review queue", () => {
+  it("schedules next intervals cleanly and resets on lapse", () => {
+    const r1 = computeNextSm2(undefined, "e1", 5, "2026-12-29");
+    expect(r1.repetitions).toBe(1);
+    expect(r1.intervalDays).toBe(1);
+    expect(r1.nextReviewDate).toBe("2026-12-30");
+
+    const r2 = computeNextSm2(r1, "e1", 4, "2026-12-30");
+    expect(r2.repetitions).toBe(2);
+    expect(r2.intervalDays).toBe(3);
+    expect(r2.nextReviewDate).toBe("2027-01-02");
+
+    const lapse = computeNextSm2(r2, "e1", 0, "2027-01-02");
+    expect(lapse.repetitions).toBe(0);
+    expect(lapse.intervalDays).toBe(1);
+  });
+
+  it("queues unchecked courses and checklist gaps automatically for digest day", () => {
+    const sampleEvents: StudyEvent[] = [
+      {
+        id: "ev-unchecked",
+        date: "2026-12-29",
+        startTime: "08:15",
+        endTime: "09:45",
+        title: "数学必修一 3.1 函数",
+        description: "",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "ev-gap",
+        date: "2026-12-29",
+        startTime: "10:05",
+        endTime: "11:35",
+        title: "物理必修一 3.1 重力",
+        description: "",
+        category: "study",
+        subject: "物理",
+        completed: true,
+      },
+    ];
+
+    const queue = buildDigestReviewQueue(
+      sampleEvents,
+      { "ev-unchecked": false, "ev-gap": true },
+      { "ev-gap": [true, false, true] },
+      {},
+      "2026-12-31"
+    );
+    expect(queue).toHaveLength(2);
+    expect(queue[0].reason).toBe("unchecked");
+    expect(queue[1].reason).toBe("checklist_gap");
+    expect(queue[1].missingChecklistCount).toBe(1);
+  });
+});
+
+describe("AI textbook schedule local generator", () => {
+  it("generates textbook-aligned schedule with custom start/end times and digest day", () => {
+    const generated = generateLocalTextbookSchedule({
+      textbookEdition: "苏教版",
+      grade: "高一",
+      subjects: ["数学", "物理"],
+      startDate: "2026-12-29",
+      endDate: "2026-12-31",
+      dailyStartTime: "08:30",
+      dailyEndTime: "17:00",
+      digestEveryDays: 3,
+    });
+    expect(generated.length).toBeGreaterThanOrEqual(8);
+    expect(generated[0].startTime).toBe("08:30");
+    expect(generated.some((e) => e.category === "review" && e.date === "2026-12-31")).toBe(true);
+    expect(generated.some((e) => e.title.includes("苏教版"))).toBe(true);
   });
 });

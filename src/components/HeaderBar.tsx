@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Settings,
   ShieldCheck,
+  Wand2,
 } from "lucide-react";
 import type { User } from "firebase/auth";
 import type {
@@ -28,12 +29,14 @@ interface HeaderBarProps {
   completedCount: number;
   totalStudyCount: number;
   sourceMeta: ScheduleSourceMeta;
+  activeStudentName?: string;
   currentUser: User | null;
   cloudSyncStatus: "idle" | "syncing" | "synced" | "error";
   manualSyncStatus: "idle" | "syncing" | "success" | "error";
   lastManualSyncAt: string | null;
   syncingGoogleCal: boolean;
   onManualSyncProgress: () => void;
+  onOpenScheduleBuilder: () => void;
   onConnectGoogleCalendar: () => void;
   onSignInGoogle: () => void;
   onSignOut: () => void;
@@ -81,12 +84,14 @@ export function HeaderBar({
   completedCount,
   totalStudyCount,
   sourceMeta,
+  activeStudentName,
   currentUser,
   cloudSyncStatus,
   manualSyncStatus,
   lastManualSyncAt,
   syncingGoogleCal,
   onManualSyncProgress,
+  onOpenScheduleBuilder,
   onConnectGoogleCalendar,
   onSignInGoogle,
   onSignOut,
@@ -274,6 +279,21 @@ export function HeaderBar({
                 : manualSyncStatus === "error"
                 ? "重试同步"
                 : "同步进度"}
+            </span>
+          </button>
+
+          {/* AI Schedule Builder + Templates + Multi-Student Switcher */}
+          <button
+            type="button"
+            onClick={onOpenScheduleBuilder}
+            title="AI 教材自动排课、整合排课提示词、切换教材模板与多学生档案"
+            className="hig-hairline hig-touch-target inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-[#1D1D1F] transition hover:border-[#0071E3]/40 hover:bg-[#F0F7FF] hover:text-[#0071E3]"
+          >
+            <Wand2 className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+            <span>
+              {activeStudentName && activeStudentName !== "默认学生"
+                ? `${activeStudentName} · AI排课`
+                : "AI 排课·模板"}
             </span>
           </button>
 

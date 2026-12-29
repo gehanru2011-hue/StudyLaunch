@@ -17,12 +17,23 @@ import { LearningPackPanel } from "./components/LearningPackPanel.js";
 import { AddTaskModal, SettingsModal } from "./components/Modals.js";
 import { ParentDashboard } from "./components/ParentDashboard.js";
 import { ZenFocusOverlay } from "./components/ZenFocusOverlay.js";
+import { DigestReviewPanel } from "./components/DigestReviewPanel.js";
+import { AiScheduleBuilderModal } from "./components/AiScheduleBuilderModal.js";
 import { useStudyFocusTimer } from "./hooks/useStudyFocusTimer.js";
 import type { GptBridgeConfig } from "./components/AiTutorBridgePanel.js";
 import { parseIcsContent } from "./utils/icsParser.js";
 import { buildOfflineFallbackPack } from "./utils/fallbackPack.js";
 import { getEventVisual } from "./utils/subjectMeta.js";
 import { getNowInShanghai, timeToMinutes } from "./utils/timezone.js";
+import {
+  buildDigestReviewQueue,
+  computeNextSm2,
+  type Sm2ReviewCard,
+} from "./utils/spacedRepetition.js";
+import {
+  DEFAULT_STUDENTS,
+  type StudentProfile,
+} from "./data/scheduleTemplates.js";
 import {
   getStandaloneUrl,
   isEmbeddedIframe,
@@ -42,6 +53,9 @@ const STORAGE_KEYS = {
   SOURCE_META: "studylaunch.sourceMeta.v2",
   COMPLETED: "studylaunch.completed.v1",
   CHECKLIST: "studylaunch.checklist.v1",
+  SM2_CARDS: "studylaunch.sm2.v1",
+  STUDENTS: "studylaunch.students.v1",
+  ACTIVE_STUDENT: "studylaunch.activeStudent.v1",
   ACTIVITY_LOG: "studylaunch.activityLog.v1",
   PACK_CACHE: "studylaunch.packCache.v1",
   BILI_CACHE: "studylaunch.biliCache.v2",
@@ -78,7 +92,7 @@ function getDefaultSnapshotEvents(): StudyEvent[] {
 function getDefaultSourceMeta(): ScheduleSourceMeta {
   return {
     type: "snapshot",
-    label: `公开示例课表 (${defaultScheduleData.events.length} 节 · 可导入 .ics 自定义)`,
+    label: `公开示例课表 (${defaultScheduleData.events.length} 节)`,
     updatedAt: new Date().toISOString(),
     eventCount: defaultScheduleData.events.length,
   };
@@ -186,6 +200,20 @@ export function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [addTaskOpen, setAddTaskOpen] = useState(false);
+  const [scheduleBuilderOpen, setScheduleBuilderOpen] = useState(false);
+  const [students, setStudents] = useState<StudentProfile[]>(() =>
+    readJsonStorage<StudentProfile[]>(STORAGE_KEYS.STUDENTS, DEFAULT_STUDENTS)
+  );
+  const [activeStudentId, setActiveStudentId] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.ACTIVE_STUDENT) || "default";
+    } catch {
+      return "default";
+    }
+  });
+  const [sm2Map, setSm2Map] = useState<Record<string, Sm2ReviewCard>>(() =>
+    readJsonStorage<Record<string, Sm2ReviewCard>>(STORAGE_KEYS.SM2_CARDS, {})
+  );
   const [toast, setToast] = useState<string | null>(null);
   const [syncingCalendar, setSyncingCalendar] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
@@ -431,7 +459,7 @@ export function App() {
                   setRawEvents(parsedEvents);
                   if (cloudState.sourceLabel) {
                     setSourceMeta({
-                      type: "google_calendar",
+                      type: "snapshot",
                       label: cloudState.sourceLabel,
                       updatedAt: cloudState.updatedAt,
                       eventCount: parsedEvents.length,
@@ -1014,7 +1042,7 @@ export function App() {
       }
       setRawEvents(calEvents);
       const meta: ScheduleSourceMeta = {
-        type: "google_calendar",
+        type: "snapshot",
         label: `Google 日历 OAuth 实时同步 (${calEvents.length} 节)`,
         updatedAt: new Date().toISOString(),
         eventCount: calEvents.length,
@@ -1206,7 +1234,7 @@ export function App() {
       }
       setRawEvents(data.events);
       const meta: ScheduleSourceMeta = {
-        type: "google_calendar",
+        type: "snapshot",
         label: `Google Calendar 只读同步 (${data.events.length} 节)`,
         updatedAt: new Date().toISOString(),
         eventCount: data.events.length,
@@ -1244,6 +1272,138 @@ export function App() {
 
   const activePack = selectedEvent ? packCache[selectedEvent.id] || null : null;
   const activeBiliPick = selectedEvent ? biliPickCache[selectedEvent.id] || null : null;
+  const activeStudent =
+    students.find((s) => s.id === activeStudentId) || students[0] || DEFAULT_STUDENTS[0];
+
+  const digestReviewQueue = useMemo(
+    () =>
+      buildDigestReviewQueue(
+        events,
+        completedMap,
+        checklistMap,
+        sm2Map,
+        selectedDate
+      ),
+    [events, completedMap, checklistMap, sm2Map, selectedDate]
+  );
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.SM2_CARDS, JSON.stringify(sm2Map));
+  }, [sm2Map]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
+  }, [students]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_STUDENT, activeStudentId);
+  }, [activeStudentId]);
+
+  // Sync active lesson & focus state to Chrome/Edge Companion Extension
+  useEffect(() => {
+    try {
+      window.postMessage(
+        {
+          type: "STUDYLAUNCH_EXTENSION_SYNC",
+          studentId: activeStudentId,
+          focusMode: Boolean(activeTimerEventId),
+          activeEventId: activeTimerEventId || selectedEvent?.id || "",
+          activeCourseTitle: selectedEvent?.title || "",
+          activeSubject: selectedEvent?.subject || "综合",
+          activeDate: selectedEvent?.date || selectedDate,
+        },
+        "*"
+      );
+    } catch {
+      // non-fatal
+    }
+  }, [activeStudentId, activeTimerEventId, selectedEvent, selectedDate]);
+
+  const handleRateSm2 = (eventId: string, quality: 0 | 2 | 4 | 5) => {
+    const nextCard = computeNextSm2(sm2Map[eventId], eventId, quality, selectedDate);
+    setSm2Map((prev) => ({ ...prev, [eventId]: nextCard }));
+    if (quality >= 4) {
+      // Mark course completed & checklist filled when mastered
+      const nextCompleted = { ...completedMap, [eventId]: true };
+      setCompletedMap(nextCompleted);
+      void syncProgressToParentPortalNow({ completedMap: nextCompleted });
+    }
+    showToast(
+      `SM-2 复盘已记录：下次复习安排在 ${nextCard.nextReviewDate}（间隔 ${nextCard.intervalDays} 天）`
+    );
+  };
+
+  const getStudentKey = (stuId: string, suffix: string) =>
+    stuId === "default" ? suffix : `${suffix}.${stuId}`;
+
+  const handleSwitchStudent = (nextStudentId: string) => {
+    if (nextStudentId === activeStudentId) return;
+    // Save current student snapshot under its namespace
+    localStorage.setItem(getStudentKey(activeStudentId, STORAGE_KEYS.EVENTS), JSON.stringify(rawEvents));
+    localStorage.setItem(getStudentKey(activeStudentId, STORAGE_KEYS.COMPLETED), JSON.stringify(completedMap));
+    localStorage.setItem(getStudentKey(activeStudentId, STORAGE_KEYS.CHECKLIST), JSON.stringify(checklistMap));
+    localStorage.setItem(getStudentKey(activeStudentId, STORAGE_KEYS.SM2_CARDS), JSON.stringify(sm2Map));
+
+    // Load target student snapshot
+    const nextEvents = readJsonStorage<StudyEvent[] | null>(
+      getStudentKey(nextStudentId, STORAGE_KEYS.EVENTS),
+      null
+    );
+    const nextCompleted = readJsonStorage<Record<string, boolean>>(
+      getStudentKey(nextStudentId, STORAGE_KEYS.COMPLETED),
+      {}
+    );
+    const nextChecklist = readJsonStorage<Record<string, boolean[]>>(
+      getStudentKey(nextStudentId, STORAGE_KEYS.CHECKLIST),
+      {}
+    );
+    const nextSm2 = readJsonStorage<Record<string, Sm2ReviewCard>>(
+      getStudentKey(nextStudentId, STORAGE_KEYS.SM2_CARDS),
+      {}
+    );
+
+    setActiveStudentId(nextStudentId);
+    setRawEvents(nextEvents && nextEvents.length > 0 ? nextEvents : getDefaultSnapshotEvents());
+    setCompletedMap(nextCompleted);
+    setChecklistMap(nextChecklist);
+    setSm2Map(nextSm2);
+    const targetStu = students.find((s) => s.id === nextStudentId);
+    showToast(`已切换至学生档案：${targetStu?.name || nextStudentId}`);
+  };
+
+  const handleAddStudent = (profile: Omit<StudentProfile, "id" | "createdAt">) => {
+    const created: StudentProfile = {
+      ...profile,
+      id: `stu-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setStudents((prev) => [...prev, created]);
+    handleSwitchStudent(created.id);
+  };
+
+  const handleDeleteStudent = (studentId: string) => {
+    if (studentId === "default") return;
+    setStudents((prev) => prev.filter((s) => s.id !== studentId));
+    if (activeStudentId === studentId) {
+      handleSwitchStudent("default");
+    }
+  };
+
+  const handleApplyGeneratedSchedule = (nextEvents: StudyEvent[], label: string) => {
+    setRawEvents(nextEvents);
+    const meta: ScheduleSourceMeta = {
+      type: "ics",
+      label,
+      updatedAt: new Date().toISOString(),
+      eventCount: nextEvents.length,
+    };
+    setSourceMeta(meta);
+    localStorage.setItem(getStudentKey(activeStudentId, STORAGE_KEYS.EVENTS), JSON.stringify(nextEvents));
+    localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(nextEvents));
+    localStorage.setItem(STORAGE_KEYS.SOURCE_META, JSON.stringify(meta));
+    if (nextEvents[0]?.date) setSelectedDate(nextEvents[0].date);
+    showToast(`已应用课表：${label}`);
+  };
 
   if (viewMode === "parent") {
     return (
@@ -1266,12 +1426,14 @@ export function App() {
         completedCount={completedTodayCount}
         totalStudyCount={actionableDayEvents.length}
         sourceMeta={sourceMeta}
+        activeStudentName={activeStudent?.name}
         currentUser={currentUser}
         cloudSyncStatus={cloudSyncStatus}
         manualSyncStatus={manualSyncStatus}
         lastManualSyncAt={lastManualSyncAt}
         syncingGoogleCal={syncingGoogleCal}
         onManualSyncProgress={() => void handleManualSyncProgress()}
+        onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}
         onConnectGoogleCalendar={() => void handleConnectGoogleCalendar()}
         onSignInGoogle={() => void handleSignInGoogle()}
         onSignOut={() => void signOutUser()}
@@ -1502,6 +1664,22 @@ export function App() {
           onOpenSettings={() => setSettingsOpen(true)}
           onToggleComplete={handleToggleComplete}
         />
+
+        {(digestReviewQueue.length > 0 ||
+          selectedEvent?.category === "review" ||
+          Boolean(dayLabel && dayLabel.includes("消化"))) && (
+          <div className="mt-5">
+            <DigestReviewPanel
+              selectedDate={selectedDate}
+              queue={digestReviewQueue}
+              onRateSm2={handleRateSm2}
+              onSelectEvent={(ev) => {
+                setSelectedDate(ev.date);
+                setSelectedEventId(ev.id);
+              }}
+            />
+          </div>
+        )}
         </div>
       </main>
 
@@ -1543,6 +1721,19 @@ export function App() {
         defaultDate={selectedDate}
         onClose={() => setAddTaskOpen(false)}
         onAddTask={handleAddTask}
+      />
+
+      <AiScheduleBuilderModal
+        open={scheduleBuilderOpen}
+        onClose={() => setScheduleBuilderOpen(false)}
+        currentEvents={rawEvents}
+        students={students}
+        activeStudentId={activeStudentId}
+        gptConfig={gptConfig}
+        onSwitchStudent={handleSwitchStudent}
+        onAddStudent={handleAddStudent}
+        onDeleteStudent={handleDeleteStudent}
+        onApplySchedule={handleApplyGeneratedSchedule}
       />
     </div>
   );

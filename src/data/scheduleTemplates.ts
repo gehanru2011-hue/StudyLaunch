@@ -1,0 +1,247 @@
+import type { StudyEvent } from "../types/study.js";
+
+export interface StudentProfile {
+  id: string;
+  name: string;
+  grade: string;
+  textbookEdition: string;
+  createdAt: string;
+}
+
+export interface ScheduleTemplate {
+  id: string;
+  name: string;
+  edition: "人教A版" | "人教B版" | "苏教版" | "北师大版";
+  grade: string;
+  description: string;
+  events: StudyEvent[];
+}
+
+export const DEFAULT_STUDENTS: StudentProfile[] = [
+  {
+    id: "default",
+    name: "默认学生",
+    grade: "高一",
+    textbookEdition: "人教A版",
+    createdAt: "2026-12-29T00:00:00Z",
+  },
+];
+
+export const TEXTBOOK_TEMPLATES: ScheduleTemplate[] = [
+  {
+    id: "tpl-rja-g1",
+    name: "人教 A 版 · 高一数理化 3 天精讲模板",
+    edition: "人教A版",
+    grade: "高一",
+    description: "覆盖必修一函数核心、匀变速运动、钠氯化合物，第 3 天自动安排 SM-2 消化复盘。",
+    events: [
+      {
+        id: "rja-d1-1",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "08:15",
+        endTime: "09:45",
+        title: "人教A版 数学必修一 3.1 函数的概念及其表示",
+        description: "三要素、定义域求解与分段函数求值。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "rja-d1-2",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "10:05",
+        endTime: "11:35",
+        title: "人教A版 物理必修一 3.1 重力与弹力",
+        description: "胡克定律 F=kx 与常见接触面弹力方向分析。",
+        category: "study",
+        subject: "物理",
+        completed: false,
+      },
+      {
+        id: "rja-d1-3",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "14:00",
+        endTime: "15:30",
+        title: "人教A版 化学必修一 2.1 钠及其重要化合物",
+        description: "钠与水反应、过氧化钠与水及二氧化碳反应的电子转移。",
+        category: "study",
+        subject: "化学",
+        completed: false,
+      },
+      {
+        id: "rja-d2-1",
+        dayLabel: "Day 2",
+        date: "2026-12-30",
+        startTime: "08:15",
+        endTime: "09:45",
+        title: "人教A版 数学必修一 3.2 函数的基本性质（单调性与奇偶性）",
+        description: "定义法证明单调性、奇偶性判定及解不等式。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "rja-d2-2",
+        dayLabel: "Day 2",
+        date: "2026-12-30",
+        startTime: "10:05",
+        endTime: "11:35",
+        title: "人教A版 物理必修一 3.2 摩擦力与受力分析",
+        description: "静摩擦力方向判断与滑动摩擦力公式应用。",
+        category: "study",
+        subject: "物理",
+        completed: false,
+      },
+      {
+        id: "rja-d3-1",
+        dayLabel: "Day 3 消化日",
+        date: "2026-12-31",
+        startTime: "09:00",
+        endTime: "11:00",
+        title: "🟢 消化日复盘：SM-2 错题与未完成清单清零",
+        description: "复盘前两日取消打卡或自测清单未完成课程。",
+        category: "review",
+        subject: "综合",
+        completed: false,
+      },
+    ],
+  },
+  {
+    id: "tpl-rjb-g1",
+    name: "人教 B 版 · 高一函数与不等式冲刺模板",
+    edition: "人教B版",
+    grade: "高一",
+    description: "按人教 B 版章节顺序编排均值不等式、函数单调性与零点专题。",
+    events: [
+      {
+        id: "rjb-d1-1",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "08:30",
+        endTime: "10:00",
+        title: "人教B版 数学必修一 2.2.4 均值不等式及其应用",
+        description: "一正二定三相等与配凑法求最值。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "rjb-d1-2",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "10:20",
+        endTime: "11:50",
+        title: "人教B版 数学必修一 3.1.2 函数的单调性",
+        description: "单调区间划分与含参函数单调性讨论。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "rjb-d2-1",
+        dayLabel: "Day 2",
+        date: "2026-12-30",
+        startTime: "08:30",
+        endTime: "10:00",
+        title: "人教B版 数学必修一 3.2 函数与方程、不等式之间的关系",
+        description: "函数零点存在定理与二分法思想。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+    ],
+  },
+  {
+    id: "tpl-sjb-g1",
+    name: "苏教版 · 高一指对数与函数精讲模板",
+    edition: "苏教版",
+    grade: "高一",
+    description: "贴合苏教版必修一先学指对数再学函数性质的独特编排顺序。",
+    events: [
+      {
+        id: "sjb-d1-1",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "08:15",
+        endTime: "09:45",
+        title: "苏教版 数学必修一 第4章 指数与对数运算",
+        description: "分数指数幂、对数运算性质与换底公式。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "sjb-d1-2",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "10:05",
+        endTime: "11:35",
+        title: "苏教版 数学必修一 第5章 函数概念与单调性",
+        description: "函数图象变换与单调性综合题型。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "sjb-d2-1",
+        dayLabel: "Day 2",
+        date: "2026-12-30",
+        startTime: "08:15",
+        endTime: "09:45",
+        title: "苏教版 数学必修一 第6章 幂函数、指数函数和对数函数",
+        description: "三类基本初等函数图象与比较大小专题。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+    ],
+  },
+  {
+    id: "tpl-bsd-g1",
+    name: "北师大版 · 高一预备知识与函数建模模板",
+    edition: "北师大版",
+    grade: "高一",
+    description: "依据北师大版必修一章节编排，强调函数模型与实际应用。",
+    events: [
+      {
+        id: "bsd-d1-1",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "08:30",
+        endTime: "10:00",
+        title: "北师大版 数学必修一 第二章 函数的概念与单调性",
+        description: "对应关系理解、值域求解与最值问题。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "bsd-d1-2",
+        dayLabel: "Day 1",
+        date: "2026-12-29",
+        startTime: "10:20",
+        endTime: "11:50",
+        title: "北师大版 数学必修一 第三章 指数运算与指数函数",
+        description: "指数增长模型与复合函数单调性。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+      {
+        id: "bsd-d2-1",
+        dayLabel: "Day 2",
+        date: "2026-12-30",
+        startTime: "08:30",
+        endTime: "10:00",
+        title: "北师大版 数学必修一 第四章 对数运算与对数函数",
+        description: "对数函数定义域、反函数对称性与综合应用。",
+        category: "study",
+        subject: "数学",
+        completed: false,
+      },
+    ],
+  },
+];
