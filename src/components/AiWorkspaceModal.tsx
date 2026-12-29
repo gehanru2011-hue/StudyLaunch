@@ -26,6 +26,9 @@ export interface LessonNoteItem {
   text: string;
   imageDataUrl?: string;
   createdAt: string;
+  aiExplanation?: string;
+  aiModel?: string;
+  explainedAt?: string;
 }
 
 export interface StoredLessonReport {
@@ -120,6 +123,8 @@ export function AiWorkspaceModal({
   const [pendingImage, setPendingImage] = useState<string | null>(null);
   const [generatingReport, setGeneratingReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
+  const [explainingNoteId, setExplainingNoteId] = useState<string | null>(null);
+  const [doubtError, setDoubtError] = useState<string | null>(null);
   const [copiedReport, setCopiedReport] = useState(false);
   const imgInputRef = useRef<HTMLInputElement>(null);
 
@@ -139,6 +144,7 @@ export function AiWorkspaceModal({
       setNotes([]);
     }
     setReportError(null);
+    setDoubtError(null);
   }, [event.id]);
 
   const persistNotes = (next: LessonNoteItem[]) => {
@@ -150,7 +156,56 @@ export function AiWorkspaceModal({
     }
   };
 
-  const handleAddNote = () => {
+  const handleExplainDoubt = async (
+    targetNote: LessonNoteItem,
+    currentList: LessonNoteItem[]
+  ) => {
+    setExplainingNoteId(targetNote.id);
+    setDoubtError(null);
+    try {
+      const resp = await fetch("/api/ai/explain-doubt", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          courseTitle: event.title,
+          subject: event.subject,
+          description: event.description,
+          topicSummary: pack?.topicSummary || "",
+          doubtText: targetNote.text,
+          imageDataUrl: targetNote.imageDataUrl,
+          provider: gptConfig.provider,
+          apiKey: gptConfig.apiKey,
+          baseUrl: gptConfig.baseUrl,
+          model: gptConfig.model,
+        }),
+      });
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        result?: { explanation: string; modelUsed: string; explainedAt: string };
+        error?: string;
+      };
+      if (!resp.ok || !data.ok || !data.result) {
+        throw new Error(data.error || "AI 详细讲解失败，请先连接 AI 端口。");
+      }
+      const updated = currentList.map((n) =>
+        n.id === targetNote.id
+          ? {
+              ...n,
+              aiExplanation: data.result!.explanation,
+              aiModel: data.result!.modelUsed,
+              explainedAt: data.result!.explainedAt,
+            }
+          : n
+      );
+      persistNotes(updated);
+    } catch (err) {
+      setDoubtError(err instanceof Error ? err.message : "AI 详细讲解失败");
+    } finally {
+      setExplainingNoteId(null);
+    }
+  };
+
+  const handleAddNote = (triggerAiExplain = false) => {
     if (!noteText.trim() && !pendingImage) return;
     const item: LessonNoteItem = {
       id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -159,9 +214,13 @@ export function AiWorkspaceModal({
       ...(pendingImage ? { imageDataUrl: pendingImage } : {}),
       createdAt: new Date().toISOString(),
     };
-    persistNotes([item, ...notes]);
+    const nextList = [item, ...notes];
+    persistNotes(nextList);
     setNoteText("");
     setPendingImage(null);
+    if (triggerAiExplain) {
+      void handleExplainDoubt(item, nextList);
+    }
   };
 
   const handlePaste = async (e: React.ClipboardEvent) => {
@@ -447,67 +506,148 @@ export function AiWorkspaceModal({
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={!noteText.trim() && !pendingImage}
-                      onClick={handleAddNote}
-                      className="rounded-full bg-[#1D1D1F] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#3A3A3C] disabled:opacity-40"
-                    >
-                      添加到本节笔记 ({notes.length})
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {noteKind === "doubt" && (
+                        <button
+                          type="button"
+                          disabled={
+                            (!noteText.trim() && !pendingImage) ||
+                            Boolean(explainingNoteId)
+                          }
+                          onClick={() => handleAddNote(true)}
+                          className="hig-pill-primary inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold disabled:opacity-40"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>记住并让 AI 详细讲解</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!noteText.trim() && !pendingImage}
+                        onClick={() => handleAddNote(false)}
+                        className="rounded-full bg-[#1D1D1F] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#3A3A3C] disabled:opacity-40"
+                      >
+                        {noteKind === "doubt"
+                          ? `仅保存 (${notes.length})`
+                          : `添加到本节笔记 (${notes.length})`}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
+                {doubtError && (
+                  <div
+                    role="alert"
+                    className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]"
+                  >
+                    <span>{doubtError}</span>
+                    {doubtError.includes("AI 端口") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("tutor")}
+                        className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1 text-[11px] font-semibold text-white"
+                      >
+                        前往连接 AI 端口
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* Saved Notes List */}
                 {notes.length > 0 && (
-                  <div className="mt-4 space-y-2 border-t border-[#F2F2F7] pt-3.5">
-                    {notes.map((n) => (
-                      <div
-                        key={n.id}
-                        className="hig-hairline flex items-start justify-between gap-3 rounded-xl bg-[#FAFAFC] p-3 text-xs"
-                      >
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                n.kind === "doubt"
-                                  ? "bg-[#FEF3C7] text-[#92400E]"
-                                  : "bg-[#F0F7FF] text-[#005BB5]"
-                              }`}
-                            >
-                              {n.kind === "doubt" ? "❓ 不懂的点" : "📝 课堂笔记"}
-                            </span>
-                            <span className="text-[10px] text-[#86868B]">
-                              {new Date(n.createdAt).toLocaleTimeString("zh-CN", {
-                                hour12: false,
-                              })}
-                            </span>
+                  <div className="mt-4 space-y-2.5 border-t border-[#F2F2F7] pt-3.5">
+                    {notes.map((n) => {
+                      const isExplaining = explainingNoteId === n.id;
+                      return (
+                        <div
+                          key={n.id}
+                          className="hig-hairline rounded-2xl bg-[#FAFAFC] p-3.5 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    n.kind === "doubt"
+                                      ? "bg-[#FEF3C7] text-[#92400E]"
+                                      : "bg-[#F0F7FF] text-[#005BB5]"
+                                  }`}
+                                >
+                                  {n.kind === "doubt" ? "❓ 不懂的点" : "📝 课堂笔记"}
+                                </span>
+                                <span className="text-[10px] text-[#86868B]">
+                                  {new Date(n.createdAt).toLocaleTimeString("zh-CN", {
+                                    hour12: false,
+                                  })}
+                                </span>
+                              </div>
+                              {n.text && (
+                                <p className="whitespace-pre-wrap leading-relaxed text-[#1D1D1F]">
+                                  {n.text}
+                                </p>
+                              )}
+                              {n.imageDataUrl && (
+                                <img
+                                  src={n.imageDataUrl}
+                                  alt="课堂笔记截图"
+                                  className="max-h-44 rounded-lg border border-[#E5E5EA] object-contain"
+                                />
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={isExplaining}
+                                onClick={() => void handleExplainDoubt(n, notes)}
+                                className="inline-flex items-center gap-1 rounded-full bg-[#F0F7FF] px-2.5 py-1 text-[11px] font-semibold text-[#0071E3] transition hover:bg-[#E1F0FF] disabled:opacity-50"
+                              >
+                                <RefreshCw
+                                  className={`h-3 w-3 ${isExplaining ? "animate-spin" : ""}`}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {isExplaining
+                                    ? "AI 讲解中..."
+                                    : n.aiExplanation
+                                    ? "重新讲解"
+                                    : "AI 详细讲解"}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  persistNotes(notes.filter((x) => x.id !== n.id))
+                                }
+                                aria-label="删除此条笔记"
+                                className="rounded-lg p-1.5 text-[#86868B] transition hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
-                          {n.text && (
-                            <p className="whitespace-pre-wrap leading-relaxed text-[#1D1D1F]">
-                              {n.text}
-                            </p>
-                          )}
-                          {n.imageDataUrl && (
-                            <img
-                              src={n.imageDataUrl}
-                              alt="课堂笔记截图"
-                              className="max-h-40 rounded-lg border border-[#E5E5EA] object-contain"
-                            />
+
+                          {/* Fused-Prompt AI Detailed Explanation */}
+                          {n.aiExplanation && (
+                            <div className="mt-3 rounded-xl border border-[#0071E3]/15 bg-white p-3.5">
+                              <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#0071E3]">
+                                <span className="inline-flex items-center gap-1">
+                                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>StudyLaunch 内置名师融合提示词 · 深度讲解</span>
+                                </span>
+                                {n.aiModel && (
+                                  <span className="font-normal text-[#86868B]">
+                                    {n.aiModel}
+                                  </span>
+                                )}
+                              </div>
+                              <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#1D1D1F]">
+                                {n.aiExplanation}
+                              </pre>
+                            </div>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            persistNotes(notes.filter((x) => x.id !== n.id))
-                          }
-                          aria-label="删除此条笔记"
-                          className="rounded-lg p-1.5 text-[#86868B] transition hover:bg-[#FEF2F2] hover:text-[#DC2626]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

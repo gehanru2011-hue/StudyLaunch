@@ -437,3 +437,146 @@ export async function generateLessonReport(
   );
 }
 
+export interface ExplainDoubtInput {
+  courseTitle: string;
+  subject: string;
+  description?: string;
+  topicSummary?: string;
+  doubtText: string;
+  imageDataUrl?: string;
+  provider?: string;
+  apiKey?: string;
+  baseUrl?: string;
+  model?: string;
+}
+
+export interface ExplainDoubtResult {
+  explanation: string;
+  modelUsed: string;
+  source: "chatgpt-plan" | "openai-compatible";
+  explainedAt: string;
+}
+
+export async function explainStudentDoubt(
+  input: ExplainDoubtInput
+): Promise<ExplainDoubtResult> {
+  // Proprietary built-in teaching prompt fused automatically with the student's doubt & course context
+  const fusedPrompt = [
+    `你是 StudyLaunch 内置的中国重点高中${input.subject}金牌一对一导师。`,
+    `学生正在学习本节课程，并提交了一个「不懂的点 / 不会的题」。请严格按照以下 5 段结构进行深度、通俗、手把手的详细讲解（不要敷衍，不要跳步）：`,
+    `【课程上下文】`,
+    `- 课程名称：${input.courseTitle}`,
+    `- 所属学科：${input.subject}`,
+    input.description ? `- 知识点范围：${input.description}` : "",
+    input.topicSummary ? `- 本节核心考点：${input.topicSummary.slice(0, 500)}` : "",
+    `【学生提交的不懂的点】`,
+    input.doubtText?.trim() || "（学生上传了题目/板书截图，请结合截图内容详细讲解）",
+    `【必须严格按以下 5 部分输出】`,
+    `### 1. 一句话通俗直觉（费曼类比）`,
+    `用最直观的生活类比或物理/数学图像，1-2 句话让学生瞬间明白“为什么会这样”。`,
+    `### 2. 核心原理与公式依据`,
+    `列出解决这个疑问必须用到的原始定义、定理或方程式，并标出适用前提。`,
+    `### 3. 手把手分步拆解`,
+    `按「第一步 → 第二步 → 第三步」逐行推导，每一步说明“为什么要这么做”，绝不跳步。`,
+    `### 4. 高频易错坑提醒`,
+    `指出 1-2 个考试中最容易在这里丢分的陷阱及避坑口诀。`,
+    `### 5. 30 秒微检验`,
+    `出一道极简变式小问（暂不直接给最终数字，给提示方向），帮助学生确认自己真的听懂了。`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  // 1. Official Sign in with ChatGPT OAuth
+  if (
+    getChatGptPlanStatus().state === "connected" &&
+    (input.provider === "chatgpt-plan" || !input.apiKey)
+  ) {
+    const { reply, model } = await callChatGptPlanResponses({
+      messages: [
+        {
+          role: "system",
+          content:
+            "你是 StudyLaunch 内置的高中学科金牌导师，擅长把学生零散的疑问与课程体系融合，给出结构清晰、绝不跳步的深度讲解。",
+        },
+        { role: "user", content: fusedPrompt },
+      ],
+      model: input.model,
+    });
+    return {
+      explanation: reply.trim(),
+      modelUsed: model,
+      source: "chatgpt-plan",
+      explainedAt: new Date().toISOString(),
+    };
+  }
+
+  // 2. OpenRouter / OpenAI-compatible API (supports multimodal screenshot)
+  const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
+  if (resolvedKey) {
+    const resolvedBase = (
+      input.baseUrl?.trim() ||
+      (input.provider === "openrouter"
+        ? "https://openrouter.ai/api/v1"
+        : "https://api.openai.com/v1")
+    ).replace(/\/+$/, "");
+    const resolvedModel =
+      input.model?.trim() ||
+      (input.provider === "openrouter" ? "openai/gpt-4o-mini" : "gpt-4o-mini");
+
+    const userContent: unknown = input.imageDataUrl
+      ? [
+          { type: "text", text: fusedPrompt },
+          { type: "image_url", image_url: { url: input.imageDataUrl } },
+        ]
+      : fusedPrompt;
+
+    const resp = await fetch(`${resolvedBase}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${resolvedKey}`,
+      },
+      body: JSON.stringify({
+        model: resolvedModel,
+        temperature: 0.35,
+        messages: [
+          {
+            role: "system",
+            content:
+              "你是 StudyLaunch 内置的高中学科金牌导师，擅长把学生零散的疑问与课程体系融合，给出结构清晰、绝不跳步的深度讲解。",
+          },
+          { role: "user", content: userContent },
+        ],
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => "");
+      throw new Error(
+        `AI 讲解失败 (HTTP ${resp.status}): ${errText.slice(0, 200)}`
+      );
+    }
+
+    const data = (await resp.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const explanation = data.choices?.[0]?.message?.content?.trim();
+    if (!explanation) {
+      throw new Error("AI 未返回讲解内容，请重试。");
+    }
+
+    return {
+      explanation,
+      modelUsed: resolvedModel,
+      source: "openai-compatible",
+      explainedAt: new Date().toISOString(),
+    };
+  }
+
+  throw new Error(
+    "尚未连接 AI 端口。请先在「AI 专区 → AI 讲课与连接」中登录 ChatGPT 套餐，或配置 OpenRouter / OpenAI API Key 后再让 AI 详细讲解。"
+  );
+}
+
+

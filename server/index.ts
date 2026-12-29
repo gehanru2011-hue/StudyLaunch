@@ -22,7 +22,11 @@ import {
   listChatGptPlanModels,
 } from "./chatgptPlanService.js";
 import { pickBestBilibiliVideo } from "./bilibiliService.js";
-import { generateLessonReport, generateTargetedQuiz } from "./aiQuizService.js";
+import {
+  explainStudentDoubt,
+  generateLessonReport,
+  generateTargetedQuiz,
+} from "./aiQuizService.js";
 import {
   adminResetAllProgress,
   adminToggleEventProgress,
@@ -595,6 +599,58 @@ app.post("/api/ai/lesson-report", async (req, res) => {
     res.status(400).json({
       ok: false,
       error: err instanceof Error ? err.message : "生成结课学习报告失败",
+    });
+  }
+});
+
+app.post("/api/ai/explain-doubt", async (req, res) => {
+  const {
+    courseTitle,
+    subject,
+    description,
+    topicSummary,
+    doubtText,
+    imageDataUrl,
+    provider,
+    apiKey,
+    baseUrl,
+    model,
+  } = (req.body || {}) as {
+    courseTitle?: string;
+    subject?: string;
+    description?: string;
+    topicSummary?: string;
+    doubtText?: string;
+    imageDataUrl?: string;
+    provider?: string;
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  };
+
+  if (!doubtText?.trim() && !imageDataUrl) {
+    res.status(400).json({ ok: false, error: "请先输入不懂的点或粘贴题目截图。" });
+    return;
+  }
+
+  try {
+    const result = await explainStudentDoubt({
+      courseTitle: courseTitle?.trim() || "当前课程",
+      subject: subject?.trim() || "综合",
+      description,
+      topicSummary,
+      doubtText: doubtText?.trim() || "",
+      imageDataUrl,
+      provider,
+      apiKey,
+      baseUrl,
+      model,
+    });
+    res.json({ ok: true, result });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "AI 详细讲解失败",
     });
   }
 });
