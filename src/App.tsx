@@ -1495,9 +1495,10 @@ export function App() {
       )}
 
       <main className="hig-fade-up mx-auto flex max-w-[1440px] flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row lg:items-start">
-        {/* Apple-style Hover Auto-Expand / Auto-Collapse Calendar Sidebar */}
+        {/* Apple Liquid Glass Hover Auto-Expand / Auto-Collapse Calendar Sidebar */}
         <aside
           aria-label="自动折叠日历侧边栏"
+          data-expanded={sidebarExpanded ? "true" : "false"}
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
           onFocus={handleSidebarMouseEnter}
@@ -1505,26 +1506,26 @@ export function App() {
             sidebarExpanded ? "lg:w-[420px]" : "lg:w-[76px]"
           }`}
         >
-          {/* Desktop Collapsed Slim Rail (always mounted on lg+, GPU cross-fades out when expanded) */}
+          {/* Desktop Collapsed Slim Rail (morphs inside the unified Liquid Glass capsule) */}
           <div
             onClick={() => setSidebarHovered(true)}
             aria-hidden={sidebarExpanded}
             data-expanded={sidebarExpanded ? "true" : "false"}
             title="鼠标移入或点击自动展开今日日历"
-            className={`apple-sidebar-rail hig-glass hig-hairline hidden cursor-pointer flex-col items-center gap-3 rounded-[20px] py-4 shadow-[0_8px_28px_-10px_rgba(0,0,0,0.1)] hover:border-[#0071E3]/40 hover:shadow-[0_12px_32px_-10px_rgba(0,113,227,0.18)] lg:absolute lg:top-0 lg:left-0 lg:z-10 lg:flex lg:w-[76px] ${
+            className={`apple-sidebar-rail hidden cursor-pointer flex-col items-center gap-3 py-4 lg:absolute lg:top-0 lg:left-0 lg:z-10 lg:flex lg:w-[76px] ${
               sidebarExpanded
-                ? "pointer-events-none opacity-0 scale-95"
+                ? "pointer-events-none opacity-0 scale-90"
                 : "pointer-events-auto opacity-100 scale-100"
             }`}
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#0A84FF]/15 to-[#0071E3]/10 text-[#0071E3]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-gradient-to-b from-[#0A84FF]/18 to-[#0071E3]/10 text-[#0071E3] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
               <Calendar className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="text-center leading-tight">
               <div className="text-[11px] font-bold tabular-nums text-[#1D1D1F]">
                 {selectedDate.slice(5)}
               </div>
-              <div className="mt-0.5 text-[10px] font-medium text-[#0071E3]">
+              <div className="mt-0.5 text-[10px] font-semibold text-[#0071E3]">
                 {completedTodayCount}/{actionableDayEvents.length}
               </div>
             </div>
@@ -1550,8 +1551,8 @@ export function App() {
                       active
                         ? "bg-[#0071E3] text-white shadow-xs ring-2 ring-[#0071E3]/25"
                         : ev.completed
-                        ? "bg-[#ECFDF5] text-[#047857]"
-                        : "bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E5E5EA]"
+                        ? "bg-[#ECFDF5]/90 text-[#047857]"
+                        : "bg-white/75 text-[#1D1D1F] hover:bg-white"
                     }`}
                   >
                     <span aria-hidden="true">{vis.emoji}</span>
@@ -1569,14 +1570,14 @@ export function App() {
             </div>
           </div>
 
-          {/* Full Calendar Timeline: fixed 420px inner width on desktop prevents text/card reflow during width transition */}
+          {/* Full Calendar Timeline: fixed 420px inner width on desktop, optical blur-dissolve inside Liquid Glass shell */}
           <div
             aria-hidden={!sidebarExpanded}
             data-expanded={sidebarExpanded ? "true" : "false"}
-            className={`apple-sidebar-content w-full lg:w-[420px] ${
+            className={`apple-sidebar-content relative z-[1] w-full lg:w-[420px] ${
               sidebarExpanded
                 ? "pointer-events-auto opacity-100 translate-x-0 scale-100"
-                : "lg:pointer-events-none lg:opacity-0 lg:-translate-x-4 lg:scale-[0.98]"
+                : "lg:pointer-events-none lg:opacity-0 lg:-translate-x-5 lg:scale-[0.96]"
             }`}
           >
             <ScheduleTimeline

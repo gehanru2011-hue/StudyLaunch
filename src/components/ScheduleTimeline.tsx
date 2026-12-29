@@ -137,9 +137,9 @@ export function ScheduleTimeline({
       }}
       onDragLeave={() => setIsDragging(false)}
       onDrop={handleDrop}
-      className={`hig-panel relative flex flex-col transition ${
+      className={`relative flex flex-col rounded-[22px] bg-transparent transition ${
         isDragging
-          ? "!border-2 !border-dashed !border-[#0071E3] !bg-[#F0F7FF]"
+          ? "border-2 border-dashed border-[#0071E3] bg-[#F0F7FF]/80"
           : ""
       }`}
     >
