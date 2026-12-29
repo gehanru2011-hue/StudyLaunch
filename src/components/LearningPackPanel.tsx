@@ -709,7 +709,14 @@ export function LearningPackPanel({
                   onClick={() => onOpenAiWorkspace("notes")}
                   className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#0071E3] transition hover:bg-[#F0F7FF]"
                 >
-                  <span>笔记 & 结课报告</span>
+                  <span>错题 & 结课报告</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAiWorkspace("connect")}
+                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#515154] transition hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                >
+                  <span>AI 连接中心</span>
                 </button>
               </div>
             </div>

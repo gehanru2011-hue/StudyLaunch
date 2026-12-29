@@ -1779,6 +1779,7 @@ export function App() {
           gptConfig={gptConfig}
           hasServerOpenAiKey={Boolean(serverConfig?.hasServerOpenAiKey)}
           savedReport={lessonReportsMap[selectedEvent.id] || null}
+          studentName={activeStudent?.name}
           onClose={() => setAiWorkspaceOpen(false)}
           onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
           onOpenSettings={() => setSettingsOpen(true)}

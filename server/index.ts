@@ -493,6 +493,7 @@ app.post("/api/ai/generate-quiz", async (req, res) => {
     difficulty,
     questionCount,
     focusNote,
+    learnerProfile,
     provider,
     apiKey,
     baseUrl,
@@ -505,6 +506,14 @@ app.post("/api/ai/generate-quiz", async (req, res) => {
     difficulty?: "基础巩固" | "同步提升" | "压轴冲刺";
     questionCount?: number;
     focusNote?: string;
+    learnerProfile?: {
+      studentName?: string;
+      masteredItems?: string[];
+      unmasteredItems?: string[];
+      pastDoubts?: string[];
+      personalNotes?: string[];
+      pastReportSummary?: string;
+    };
     provider?: string;
     apiKey?: string;
     baseUrl?: string;
@@ -528,6 +537,7 @@ app.post("/api/ai/generate-quiz", async (req, res) => {
           : "同步提升",
       questionCount: Number(questionCount) || 3,
       focusNote,
+      learnerProfile,
       provider,
       apiKey,
       baseUrl,
@@ -611,6 +621,7 @@ app.post("/api/ai/explain-doubt", async (req, res) => {
     topicSummary,
     doubtText,
     imageDataUrl,
+    learnerProfile,
     provider,
     apiKey,
     baseUrl,
@@ -622,6 +633,14 @@ app.post("/api/ai/explain-doubt", async (req, res) => {
     topicSummary?: string;
     doubtText?: string;
     imageDataUrl?: string;
+    learnerProfile?: {
+      studentName?: string;
+      masteredItems?: string[];
+      unmasteredItems?: string[];
+      pastDoubts?: string[];
+      personalNotes?: string[];
+      pastReportSummary?: string;
+    };
     provider?: string;
     apiKey?: string;
     baseUrl?: string;
@@ -641,6 +660,7 @@ app.post("/api/ai/explain-doubt", async (req, res) => {
       topicSummary,
       doubtText: doubtText?.trim() || "",
       imageDataUrl,
+      learnerProfile,
       provider,
       apiKey,
       baseUrl,

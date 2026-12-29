@@ -31,10 +31,22 @@ interface GeneratedQuiz {
   generatedAt: string;
 }
 
+export interface LearnerProfilePayload {
+  studentName?: string;
+  masteredItems?: string[];
+  unmasteredItems?: string[];
+  pastDoubts?: string[];
+  personalNotes?: string[];
+  pastReportSummary?: string;
+}
+
 interface AiQuizZonePanelProps {
   event: StudyEvent;
   pack: GeminiLearningPack | null;
   gptConfig: GptBridgeConfig;
+  useChatGptPlan?: boolean;
+  chatGptModel?: string;
+  learnerProfile?: LearnerProfilePayload;
   onGoConnectAi?: () => void;
 }
 
@@ -93,6 +105,9 @@ export function AiQuizZonePanel({
   event,
   pack,
   gptConfig,
+  useChatGptPlan,
+  chatGptModel,
+  learnerProfile,
   onGoConnectAi,
 }: AiQuizZonePanelProps) {
   const [difficulty, setDifficulty] = useState<"基础巩固" | "同步提升" | "压轴冲刺">(
@@ -140,10 +155,11 @@ export function AiQuizZonePanel({
           difficulty,
           questionCount,
           focusNote: focusNote.trim(),
-          provider: gptConfig.provider,
-          apiKey: gptConfig.apiKey,
-          baseUrl: gptConfig.baseUrl,
-          model: gptConfig.model,
+          learnerProfile,
+          provider: useChatGptPlan ? "chatgpt-plan" : gptConfig.provider,
+          apiKey: useChatGptPlan ? undefined : gptConfig.apiKey,
+          baseUrl: useChatGptPlan ? undefined : gptConfig.baseUrl,
+          model: useChatGptPlan ? chatGptModel || undefined : gptConfig.model,
         }),
       });
       const data = (await resp.json()) as {

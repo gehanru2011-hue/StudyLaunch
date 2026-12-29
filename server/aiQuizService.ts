@@ -1,5 +1,69 @@
 import { callChatGptPlanResponses, getChatGptPlanStatus } from "./chatgptPlanService.js";
 
+export interface LearnerProfileContext {
+  studentName?: string;
+  masteredItems?: string[];
+  unmasteredItems?: string[];
+  pastDoubts?: string[];
+  personalNotes?: string[];
+  pastReportSummary?: string;
+}
+
+export function formatLearnerProfileBlock(
+  profile?: LearnerProfileContext
+): string {
+  if (!profile) return "";
+  const sections: string[] = [];
+
+  if (profile.studentName?.trim()) {
+    sections.push(`- 学生档案：${profile.studentName.trim()}`);
+  }
+  if (profile.pastDoubts && profile.pastDoubts.length > 0) {
+    sections.push(
+      `【标注·用户曾经有疑问的点（高优先级突破，讲解/出题时务必关联并彻底扫清这些历史卡点）】\n` +
+        profile.pastDoubts
+          .slice(0, 8)
+          .map((d, i) => `  ${i + 1}. [曾有疑问] ${d}`)
+          .join("\n")
+    );
+  }
+  if (profile.unmasteredItems && profile.unmasteredItems.length > 0) {
+    sections.push(
+      `【标注·用户尚未掌握的自测薄弱项（重点强化与针对性拆解）】\n` +
+        profile.unmasteredItems
+          .slice(0, 8)
+          .map((u, i) => `  ${i + 1}. [待掌握] ${u}`)
+          .join("\n")
+    );
+  }
+  if (profile.masteredItems && profile.masteredItems.length > 0) {
+    sections.push(
+      `【标注·用户已经掌握的点（无需从零啰嗦，可直接作为类比迁移的跳板）】\n` +
+        profile.masteredItems
+          .slice(0, 8)
+          .map((m, i) => `  ${i + 1}. [已掌握] ${m}`)
+          .join("\n")
+    );
+  }
+  if (profile.personalNotes && profile.personalNotes.length > 0) {
+    sections.push(
+      `【标注·用户亲手记录的课堂笔记（尊重其个人理解习惯，讲解时可自然呼应）】\n` +
+        profile.personalNotes
+          .slice(0, 8)
+          .map((n, i) => `  ${i + 1}. [个人笔记] ${n}`)
+          .join("\n")
+    );
+  }
+  if (profile.pastReportSummary?.trim()) {
+    sections.push(
+      `【标注·本节/近期学习报告摘要】\n  ${profile.pastReportSummary.trim().slice(0, 320)}`
+    );
+  }
+
+  if (sections.length === 0) return "";
+  return `=== StudyLaunch 个性化学习档案（系统自动标注）===\n${sections.join("\n")}`;
+}
+
 export interface GeneratedQuizQuestion {
   id: string;
   knowledgePoint: string;
@@ -17,6 +81,7 @@ export interface GenerateQuizInput {
   difficulty: "基础巩固" | "同步提升" | "压轴冲刺";
   questionCount: number;
   focusNote?: string;
+  learnerProfile?: LearnerProfileContext;
   provider?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -34,17 +99,20 @@ export interface GenerateQuizResult {
 
 function buildQuizPrompt(input: GenerateQuizInput): string {
   const count = Math.max(1, Math.min(5, input.questionCount || 3));
+  const profileBlock = formatLearnerProfileBlock(input.learnerProfile);
   return [
-    `你是中国重点高中金牌${input.subject}命题老师。请围绕本节课程生成 ${count} 道高针对性练习题，并给出完整标准答案与详细分步解析。`,
+    `你是中国重点高中金牌${input.subject}命题老师。请围绕本节课程与学生的个性化学习档案，生成 ${count} 道高针对性练习题，并给出完整标准答案与详细分步解析。`,
     `【课程名称】${input.courseTitle}`,
     `【学科】${input.subject}`,
     `【难度档位】${input.difficulty}`,
     input.description ? `【知识点范围】${input.description}` : "",
     input.topicSummary ? `【核心考点】${input.topicSummary.slice(0, 600)}` : "",
     input.focusNote ? `【学生特别薄弱/指定方向】${input.focusNote}` : "",
+    profileBlock,
     `严格要求：`,
-    `1. 题目必须紧扣本节知识点，有清晰的已知条件和设问，适合学生在草稿纸上手写作答后拍照核对。`,
-    `2. 只返回合法 JSON 对象（不要用 markdown 代码块包裹，不要输出多余说明），格式严格如下：`,
+    `1. 优先针对档案中标注为「[曾有疑问]」和「[待掌握]」的薄弱点出题，避开已彻底掌握的纯机械重复题。`,
+    `2. 题目必须紧扣本节知识点，有清晰的已知条件和设问，适合学生在草稿纸上手写作答后拍照核对。`,
+    `3. 只返回合法 JSON 对象（不要用 markdown 代码块包裹，不要输出多余说明），格式严格如下：`,
     `{"quizTitle":"本节针对性巩固训练","questions":[{"id":"q1","knowledgePoint":"考点名称","stem":"完整题干（含小题号）","hint":"不剧透答案的审题/思路提示","answer":"简洁明确的标准答案","detailedSolution":"分步骤详细解析，标出易错点"}]}`,
   ]
     .filter(Boolean)
@@ -444,6 +512,7 @@ export interface ExplainDoubtInput {
   topicSummary?: string;
   doubtText: string;
   imageDataUrl?: string;
+  learnerProfile?: LearnerProfileContext;
   provider?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -460,17 +529,22 @@ export interface ExplainDoubtResult {
 export async function explainStudentDoubt(
   input: ExplainDoubtInput
 ): Promise<ExplainDoubtResult> {
-  // Proprietary built-in teaching prompt fused automatically with the student's doubt & course context
+  const profileBlock = formatLearnerProfileBlock(input.learnerProfile);
+  // Proprietary built-in teaching prompt fused automatically with the student's personalized profile, doubt & course context
   const fusedPrompt = [
     `你是 StudyLaunch 内置的中国重点高中${input.subject}金牌一对一导师。`,
-    `学生正在学习本节课程，并提交了一个「不懂的点 / 不会的题」。请严格按照以下 5 段结构进行深度、通俗、手把手的详细讲解（不要敷衍，不要跳步）：`,
+    `学生正在学习本节课程，并提交了一个「不懂的点 / 不会的题」。请先通读下方的《个性化学习档案》，再严格按照 5 段结构进行深度、个性化、手把手的详细讲解（不要敷衍，不要跳步）：`,
     `【课程上下文】`,
     `- 课程名称：${input.courseTitle}`,
     `- 所属学科：${input.subject}`,
     input.description ? `- 知识点范围：${input.description}` : "",
     input.topicSummary ? `- 本节核心考点：${input.topicSummary.slice(0, 500)}` : "",
-    `【学生提交的不懂的点】`,
+    profileBlock,
+    `【本次学生提交的「不懂的点 / 错题」】`,
     input.doubtText?.trim() || "（学生上传了题目/板书截图，请结合截图内容详细讲解）",
+    `【个性化讲解要求】`,
+    `- 如果本题与档案中标注的「[曾有疑问]」或「[待掌握]」有关，请在讲解中明确点出“你之前在这里也有过疑问，我们趁这次彻底打通”；`,
+    `- 善用档案中标注为「[已掌握]」的知识点做类比迁移，并自然呼应学生「[个人笔记]」里的写法。`,
     `【必须严格按以下 5 部分输出】`,
     `### 1. 一句话通俗直觉（费曼类比）`,
     `用最直观的生活类比或物理/数学图像，1-2 句话让学生瞬间明白“为什么会这样”。`,
@@ -478,8 +552,8 @@ export async function explainStudentDoubt(
     `列出解决这个疑问必须用到的原始定义、定理或方程式，并标出适用前提。`,
     `### 3. 手把手分步拆解`,
     `按「第一步 → 第二步 → 第三步」逐行推导，每一步说明“为什么要这么做”，绝不跳步。`,
-    `### 4. 高频易错坑提醒`,
-    `指出 1-2 个考试中最容易在这里丢分的陷阱及避坑口诀。`,
+    `### 4. 高频易错坑与个人薄弱点关联`,
+    `指出 1-2 个考试中最容易在这里丢分的陷阱及避坑口诀，并与学生的历史疑问/薄弱点建立关联。`,
     `### 5. 30 秒微检验`,
     `出一道极简变式小问（暂不直接给最终数字，给提示方向），帮助学生确认自己真的听懂了。`,
   ]
