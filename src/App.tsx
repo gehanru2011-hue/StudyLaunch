@@ -1506,16 +1506,16 @@ export function App() {
             sidebarExpanded ? "lg:w-[420px]" : "lg:w-[76px]"
           }`}
         >
-          {/* Desktop Collapsed Slim Rail (morphs inside the unified Liquid Glass capsule) */}
+          {/* Desktop Collapsed Slim Rail (in-flow when collapsed so capsule hugs content tightly with zero blank space) */}
           <div
             onClick={() => setSidebarHovered(true)}
             aria-hidden={sidebarExpanded}
             data-expanded={sidebarExpanded ? "true" : "false"}
             title="鼠标移入或点击自动展开今日日历"
-            className={`apple-sidebar-rail hidden cursor-pointer flex-col items-center gap-3 py-4 lg:absolute lg:top-0 lg:left-0 lg:z-10 lg:flex lg:w-[76px] ${
+            className={`apple-sidebar-rail hidden cursor-pointer flex-col items-center gap-3 py-4 lg:flex lg:w-[76px] ${
               sidebarExpanded
-                ? "pointer-events-none opacity-0 scale-90"
-                : "pointer-events-auto opacity-100 scale-100"
+                ? "pointer-events-none opacity-0 scale-90 lg:absolute lg:top-0 lg:left-0 lg:z-10"
+                : "pointer-events-auto relative z-10 opacity-100 scale-100"
             }`}
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-gradient-to-b from-[#0A84FF]/18 to-[#0071E3]/10 text-[#0071E3] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
@@ -1570,14 +1570,14 @@ export function App() {
             </div>
           </div>
 
-          {/* Full Calendar Timeline: fixed 420px inner width on desktop, optical blur-dissolve inside Liquid Glass shell */}
+          {/* Full Calendar Timeline: out-of-flow when collapsed so it never stretches the collapsed capsule height */}
           <div
             aria-hidden={!sidebarExpanded}
             data-expanded={sidebarExpanded ? "true" : "false"}
-            className={`apple-sidebar-content relative z-[1] w-full lg:w-[420px] ${
+            className={`apple-sidebar-content z-[1] w-full lg:w-[420px] ${
               sidebarExpanded
-                ? "pointer-events-auto opacity-100 translate-x-0 scale-100"
-                : "lg:pointer-events-none lg:opacity-0 lg:-translate-x-5 lg:scale-[0.96]"
+                ? "pointer-events-auto relative opacity-100 translate-x-0 scale-100"
+                : "lg:pointer-events-none lg:absolute lg:top-0 lg:left-0 lg:opacity-0 lg:-translate-x-5 lg:scale-[0.96]"
             }`}
           >
             <ScheduleTimeline
