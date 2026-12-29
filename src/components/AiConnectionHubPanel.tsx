@@ -501,8 +501,14 @@ export function AiConnectionHubPanel({
             )}
           </div>
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">
-              当前生效的 AI 通道
+            <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">
+              <span>当前生效的 AI 通道</span>
+              {(isChatGptConnected || isApiKeyReady) && (
+                <span className="rounded-full bg-[#EAF3FF] px-2 py-0.5 text-[10px] font-semibold normal-case text-[#0071E3]">
+                  智能路由 · 有哪个用哪个
+                  {isChatGptConnected && isApiKeyReady ? "（双通道自动容灾）" : ""}
+                </span>
+              )}
             </div>
             <div className="mt-0.5 text-sm font-semibold text-[#1D1D1F]">
               {activeChannelLabel}
@@ -527,93 +533,171 @@ export function AiConnectionHubPanel({
         </div>
       )}
 
-      {/* Priority Channel: Official Sign in with ChatGPT (OAuth PKCE) */}
-      <div className="hig-card p-5">
+      {/* Priority Channel: Official OAuth / Token Plan Login (OpenMAIC-inspired) */}
+      <div className="hig-card space-y-4 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-[#10A37F]" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-[#1D1D1F]">
-                Sign in with ChatGPT（官方套餐 OAuth）
+                官方套餐与聚合账号 OAuth 一键登录（免手动填 Key）
               </h3>
               <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#047857]">
-                推荐 · 免 API Key
+                PKCE 安全授权
               </span>
             </div>
             <p className="text-xs leading-relaxed text-[#6E6E73]">
-              通过 OpenAI 官方 Sign in with ChatGPT 协议直接使用 ChatGPT 套餐额度，已连接时自动作为最高优先级通道。
+              参考 OpenMAIC Token Plan 设计：优先支持官方 OAuth 一键授权；任一通道在线即可自动调用，若主通道过期或重启会自动无缝切换至下方已配置的 API 通道。
             </p>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {isChatGptConnected ? (
-              <>
-                {planModels.length > 0 && (
-                  <select
-                    aria-label="选择 ChatGPT 套餐模型"
-                    value={selectedPlanModel}
-                    onChange={(e) => onSelectPlanModel(e.target.value)}
-                    className="hig-hairline h-9 rounded-full bg-[#F5F5F7] px-3 text-xs font-semibold text-[#1D1D1F]"
+        {/* Two verified Web OAuth PKCE cards */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {/* 1. Sign in with ChatGPT */}
+          <div className="rounded-2xl border border-[#10A37F]/25 bg-[#F8FFFC] p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-[#1D1D1F]">
+                    Sign in with ChatGPT
+                  </span>
+                  <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#047857]">
+                    OpenAI 官方套餐
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#6E6E73]">
+                  直接授权使用你的 ChatGPT Plus / Pro / Team 官方订阅额度。
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {isChatGptConnected ? (
+                <>
+                  {planModels.length > 0 && (
+                    <select
+                      aria-label="选择 ChatGPT 套餐模型"
+                      value={selectedPlanModel}
+                      onChange={(e) => onSelectPlanModel(e.target.value)}
+                      className="hig-hairline h-8 rounded-full bg-white px-3 text-xs font-semibold text-[#1D1D1F]"
+                    >
+                      {planModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    disabled={refreshingModels}
+                    onClick={() => void handleRefreshModels()}
+                    className="hig-hairline inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
                   >
-                    {planModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                    <RefreshCw
+                      className={`h-3 w-3 ${refreshingModels ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>刷新</span>
+                  </button>
+                  <a
+                    href={planStatus.usageSettingsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hig-hairline inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#515154] hover:bg-[#F5F5F7]"
+                  >
+                    <span>额度</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleDisconnectChatGpt()}
+                    className="hig-hairline inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2]"
+                  >
+                    <LogOut className="h-3 w-3" aria-hidden="true" />
+                    <span>断开</span>
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  disabled={refreshingModels}
-                  onClick={() => void handleRefreshModels()}
-                  className="hig-hairline inline-flex h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                  disabled={startingSignIn}
+                  onClick={() => void handleStartChatGptPlanSignIn()}
+                  className="inline-flex h-9 items-center gap-2 rounded-full bg-[#10A37F] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0D8A6A] disabled:opacity-60"
                 >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${refreshingModels ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                  <span>刷新</span>
+                  {startingSignIn ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>使用 ChatGPT 套餐登录</span>
                 </button>
-                <a
-                  href={planStatus.usageSettingsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hig-hairline inline-flex h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#515154] hover:bg-[#F5F5F7]"
-                >
-                  <span>额度</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
+              )}
+            </div>
+          </div>
+
+          {/* 2. OpenRouter Official OAuth PKCE */}
+          <div className="rounded-2xl border border-[#0071E3]/20 bg-[#F5FAFF] p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-[#1D1D1F]">
+                    OpenRouter OAuth 一键登录
+                  </span>
+                  <span className="rounded-full bg-[#EAF3FF] px-2 py-0.5 text-[10px] font-semibold text-[#0071E3]">
+                    全模型聚合
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#6E6E73]">
+                  官方 PKCE 一键授权，一个账号直接调用 Claude / Gemini / DeepSeek / GPT / Qwen / Kimi。
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {gptConfig.provider === "openrouter" && gptConfig.apiKey ? (
+                <>
+                  <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#ECFDF5] px-3 text-xs font-semibold text-[#047857]">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>OpenRouter 已连接</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProvider("openrouter")}
+                    className="hig-hairline inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                  >
+                    <span>切换模型</span>
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => void handleDisconnectChatGpt()}
-                  className="hig-hairline inline-flex h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2]"
+                  onClick={() => void onStartOpenRouterOAuth()}
+                  className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0071E3] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0077ED]"
                 >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>断开</span>
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>OpenRouter 一键 OAuth 授权</span>
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                disabled={startingSignIn}
-                onClick={() => void handleStartChatGptPlanSignIn()}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-[#10A37F] px-5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0D8A6A] disabled:opacity-60"
-              >
-                {startingSignIn ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>使用 ChatGPT 套餐登录</span>
-              </button>
-            )}
+              )}
+            </div>
           </div>
         </div>
+
+        <details className="rounded-2xl bg-[#F5F5F7]/80 px-4 py-2.5 text-[11px] text-[#515154]">
+          <summary className="cursor-pointer font-semibold text-[#1D1D1F]">
+            为什么 Claude / Gemini / DeepSeek / 通义千问 / Kimi 不在上方 OAuth 套餐登录区？
+          </summary>
+          <p className="mt-2 leading-relaxed text-[#6E6E73]">
+            目前在公开 Web 应用中，仅 <strong>OpenAI (Sign in with ChatGPT)</strong> 与 <strong>OpenRouter</strong> 提供了官方合规的浏览器 PKCE 一键授权协议；
+            Anthropic Claude（Pro/Max 仅限官方客户端与本地 Claude Code CLI）、Google Gemini（消费者订阅不开放第三方 Web OAuth）以及 DeepSeek / 通义千问 / Kimi / 智谱 GLM / Grok 均仅面向第三方 Web 应用提供官方 API Key 接口。你可以通过上方的 <strong>OpenRouter OAuth</strong> 一键聚合使用这些模型，或在下方直接粘贴各家官方 API Key。
+          </p>
+        </details>
 
         {pendingAuthUrl && (
           <form
             onSubmit={(e) => void handleCompletePastedCallback(e)}
-            className="mt-4 space-y-2.5 rounded-2xl border border-[#10A37F]/25 bg-[#F0FDF9] p-4 text-xs"
+            className="mt-2 space-y-2.5 rounded-2xl border border-[#10A37F]/25 bg-[#F0FDF9] p-4 text-xs"
           >
             <p className="font-semibold text-[#065F46]">
               {pendingFlow === "loopback"

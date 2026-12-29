@@ -144,9 +144,15 @@ export function AiQuizZonePanel({
     setOpenHints({});
 
     try {
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+      };
+      if (gptConfig.apiKey) {
+        headers["x-gpt-api-key"] = gptConfig.apiKey;
+      }
       const resp = await fetch("/api/ai/generate-quiz", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers,
         body: JSON.stringify({
           courseTitle: event.title,
           subject: event.subject,
@@ -156,10 +162,16 @@ export function AiQuizZonePanel({
           questionCount,
           focusNote: focusNote.trim(),
           learnerProfile,
-          provider: useChatGptPlan ? "chatgpt-plan" : gptConfig.provider,
-          apiKey: useChatGptPlan ? undefined : gptConfig.apiKey,
-          baseUrl: useChatGptPlan ? undefined : gptConfig.baseUrl,
-          model: useChatGptPlan ? chatGptModel || undefined : gptConfig.model,
+          provider: useChatGptPlan ? "chatgpt-plan" : gptConfig.provider || "auto",
+          apiKey: gptConfig.apiKey || undefined,
+          baseUrl: gptConfig.baseUrl || undefined,
+          model: useChatGptPlan
+            ? chatGptModel || undefined
+            : gptConfig.model || undefined,
+          chatGptModel: chatGptModel || undefined,
+          fallbackProvider: gptConfig.provider || undefined,
+          fallbackBaseUrl: gptConfig.baseUrl || undefined,
+          fallbackModel: gptConfig.model || undefined,
         }),
       });
       const data = (await resp.json()) as {

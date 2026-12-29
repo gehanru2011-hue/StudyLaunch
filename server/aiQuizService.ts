@@ -87,6 +87,10 @@ export interface GenerateQuizInput {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
+  chatGptModel?: string;
+  fallbackProvider?: string;
+  fallbackBaseUrl?: string;
+  fallbackModel?: string;
 }
 
 export interface GenerateQuizResult {
@@ -96,6 +100,133 @@ export interface GenerateQuizResult {
   modelUsed: string;
   questions: GeneratedQuizQuestion[];
   generatedAt: string;
+}
+
+interface SmartAiCallOptions {
+  provider?: string;
+  apiKey?: string;
+  baseUrl?: string;
+  model?: string;
+  chatGptModel?: string;
+  fallbackProvider?: string;
+  fallbackBaseUrl?: string;
+  fallbackModel?: string;
+  temperature?: number;
+  systemPrompt: string;
+  userPrompt: string;
+  imageDataUrls?: string[];
+  emptyChannelError: string;
+}
+
+async function runSmartAiCompletion(opts: SmartAiCallOptions): Promise<{
+  reply: string;
+  modelUsed: string;
+  source: "chatgpt-plan" | "openai-compatible";
+}> {
+  const planConnected = getChatGptPlanStatus().state === "connected";
+  const resolvedKey = opts.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
+  const apiProvider =
+    opts.provider && opts.provider !== "chatgpt-plan" && opts.provider !== "auto"
+      ? opts.provider
+      : opts.fallbackProvider && opts.fallbackProvider !== "chatgpt-plan"
+      ? opts.fallbackProvider
+      : "openai";
+  const apiBaseUrl =
+    (opts.provider && opts.provider !== "chatgpt-plan" && opts.provider !== "auto"
+      ? opts.baseUrl
+      : undefined) ||
+    opts.fallbackBaseUrl ||
+    opts.baseUrl ||
+    process.env.OPENAI_BASE_URL;
+  const apiModel =
+    (opts.provider && opts.provider !== "chatgpt-plan" && opts.provider !== "auto"
+      ? opts.model
+      : undefined) ||
+    opts.fallbackModel ||
+    (opts.provider !== "chatgpt-plan" ? opts.model : undefined);
+  const isOllama =
+    apiProvider === "ollama" || (apiBaseUrl || "").includes("11434");
+  const hasApiProvider = Boolean(resolvedKey || isOllama);
+
+  const tryChatGptPlan = async () => {
+    const { reply, model } = await callChatGptPlanResponses({
+      messages: [
+        { role: "system", content: opts.systemPrompt },
+        { role: "user", content: opts.userPrompt },
+      ],
+      model:
+        opts.chatGptModel ||
+        (opts.provider === "chatgpt-plan" ? opts.model : undefined),
+    });
+    return {
+      reply: reply.trim(),
+      modelUsed: model,
+      source: "chatgpt-plan" as const,
+    };
+  };
+
+  const tryApiProvider = async () => {
+    const result = await callGptChatCompletion({
+      provider: apiProvider,
+      baseUrl: apiBaseUrl,
+      model: apiModel,
+      apiKey: resolvedKey,
+      temperature: opts.temperature ?? 0.4,
+      messages: [
+        { role: "system", content: opts.systemPrompt },
+        {
+          role: "user",
+          content: opts.userPrompt,
+          ...(opts.imageDataUrls && opts.imageDataUrls.length > 0
+            ? { imageDataUrls: opts.imageDataUrls }
+            : {}),
+        },
+      ],
+    });
+    return {
+      reply: result.reply.trim(),
+      modelUsed: result.model,
+      source: "openai-compatible" as const,
+    };
+  };
+
+  // Explicit API provider requested and available -> try API first, fall back to ChatGPT Plan if connected
+  const preferApiFirst =
+    Boolean(
+      opts.provider &&
+        opts.provider !== "chatgpt-plan" &&
+        opts.provider !== "auto"
+    ) && hasApiProvider;
+
+  if (preferApiFirst) {
+    try {
+      return await tryApiProvider();
+    } catch (apiErr) {
+      if (planConnected) {
+        return await tryChatGptPlan();
+      }
+      throw apiErr;
+    }
+  }
+
+  // Prefer ChatGPT Plan when connected; automatically fall back to API provider if disconnected or errored
+  if (planConnected) {
+    try {
+      return await tryChatGptPlan();
+    } catch (planErr) {
+      if (hasApiProvider) {
+        return await tryApiProvider();
+      }
+      throw planErr;
+    }
+  }
+
+  // ChatGPT Plan not connected -> automatically use API provider if available
+  if (hasApiProvider) {
+    return await tryApiProvider();
+  }
+
+  throw new Error(opts.emptyChannelError);
 }
 
 function buildQuizPrompt(input: GenerateQuizInput): string {
@@ -235,84 +366,40 @@ export async function generateTargetedQuiz(
   const prompt = buildQuizPrompt(input);
   const count = Math.max(1, Math.min(5, input.questionCount || 3));
 
-  // 1. Prefer official Sign in with ChatGPT OAuth if connected
-  if (
-    getChatGptPlanStatus().state === "connected" &&
-    (input.provider === "chatgpt-plan" || !input.apiKey)
-  ) {
-    try {
-      const { reply, model } = await callChatGptPlanResponses({
-        messages: [
-          {
-            role: "system",
-            content:
-              "你是严谨的中国高中命题专家。只输出合法 JSON，不输出任何额外解释。",
-          },
-          { role: "user", content: prompt },
-        ],
-        model: input.model,
-      });
-      const parsed = extractJsonObject(reply);
-      const questions = normalizeQuestions(parsed, count);
-      if (questions && questions.length > 0) {
-        return {
-          quizTitle:
-            typeof parsed?.quizTitle === "string" && parsed.quizTitle.trim()
-              ? parsed.quizTitle.trim()
-              : `${input.courseTitle} · ${input.difficulty}针对性训练`,
-          difficulty: input.difficulty,
-          source: "chatgpt-plan",
-          modelUsed: model,
-          questions,
-          generatedAt: new Date().toISOString(),
-        };
-      }
-    } catch {
-      // fall through to API key or local fallback
-    }
-  }
+  const completion = await runSmartAiCompletion({
+    provider: input.provider,
+    apiKey: input.apiKey,
+    baseUrl: input.baseUrl,
+    model: input.model,
+    chatGptModel: input.chatGptModel,
+    fallbackProvider: input.fallbackProvider,
+    fallbackBaseUrl: input.fallbackBaseUrl,
+    fallbackModel: input.fallbackModel,
+    temperature: 0.4,
+    systemPrompt:
+      "你是严谨的中国高中命题专家。只输出合法 JSON，不输出任何额外解释。",
+    userPrompt: prompt,
+    emptyChannelError:
+      "尚未检测到可用的 AI 通道。请前往「AI 连接中心」登录 ChatGPT 套餐 / OpenRouter，或配置 DeepSeek / Gemini / Claude 等任意 API Key 后再生成题目。",
+  });
 
-  // 2. Universal AI Provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / SiliconFlow / Qwen / Kimi / GLM / Ollama / Custom)
-  const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
-  const isOllama =
-    input.provider === "ollama" || (input.baseUrl || "").includes("11434");
-  if (resolvedKey || isOllama) {
-    const result = await callGptChatCompletion({
-      provider: input.provider,
-      baseUrl: input.baseUrl,
-      model: input.model,
-      apiKey: resolvedKey,
-      temperature: 0.4,
-      messages: [
-        {
-          role: "system",
-          content:
-            "你是严谨的中国高中命题专家。只输出合法 JSON，不输出任何额外解释。",
-        },
-        { role: "user", content: prompt },
-      ],
-    });
-    const parsed = extractJsonObject(result.reply);
-    const questions = normalizeQuestions(parsed, count);
-    if (questions && questions.length > 0) {
-      return {
-        quizTitle:
-          typeof parsed?.quizTitle === "string" && parsed.quizTitle.trim()
-            ? parsed.quizTitle.trim()
-            : `${input.courseTitle} · ${input.difficulty}针对性训练`,
-        difficulty: input.difficulty,
-        source: "openai-compatible",
-        modelUsed: result.model,
-        questions,
-        generatedAt: new Date().toISOString(),
-      };
-    }
-    throw new Error("AI 已返回内容，但题目 JSON 格式解析失败，请点击「重新生成题目」重试。");
+  const parsed = extractJsonObject(completion.reply);
+  const questions = normalizeQuestions(parsed, count);
+  if (questions && questions.length > 0) {
+    return {
+      quizTitle:
+        typeof parsed?.quizTitle === "string" && parsed.quizTitle.trim()
+          ? parsed.quizTitle.trim()
+          : `${input.courseTitle} · ${input.difficulty}针对性训练`,
+      difficulty: input.difficulty,
+      source: completion.source,
+      modelUsed: completion.modelUsed,
+      questions,
+      generatedAt: new Date().toISOString(),
+    };
   }
-
-  // 3. Require real AI connection (do not silently fake AI quiz with local templates)
   throw new Error(
-    "尚未连接 AI 端口。请先在「AI 专区 → AI 讲课与连接」中完成 Sign in with ChatGPT 登录，或配置 OpenRouter / OpenAI API Key 后再生成题目。"
+    "AI 已返回内容，但题目 JSON 格式解析失败，请点击「重新生成题目」重试。"
   );
 }
 
@@ -336,6 +423,10 @@ export interface GenerateLessonReportInput {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
+  chatGptModel?: string;
+  fallbackProvider?: string;
+  fallbackBaseUrl?: string;
+  fallbackModel?: string;
 }
 
 export interface GeneratedLessonReport {
@@ -382,71 +473,36 @@ export async function generateLessonReport(
     .filter(Boolean)
     .join("\n\n");
 
-  // 1. Official Sign in with ChatGPT OAuth
-  if (
-    getChatGptPlanStatus().state === "connected" &&
-    (input.provider === "chatgpt-plan" || !input.apiKey)
-  ) {
-    const { reply, model } = await callChatGptPlanResponses({
-      messages: [
-        {
-          role: "system",
-          content:
-            "你是严谨且富有启发性的高中学科导师，擅长将学生的课堂笔记、截图与疑问整理为结构清晰的 Markdown 结课学习报告文档。",
-        },
-        { role: "user", content: prompt },
-      ],
-      model: input.model,
-    });
-    return {
-      title: `《${input.courseTitle}》结课学习报告`,
-      markdown: reply.trim(),
-      modelUsed: model,
-      source: "chatgpt-plan",
-      generatedAt: new Date().toISOString(),
-    };
-  }
+  const imageUrls = input.notes
+    .map((n) => n.imageDataUrl)
+    .filter((u): u is string => Boolean(u))
+    .slice(0, 3);
 
-  // 2. Universal AI Provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / Custom)
-  const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
-  const isOllama =
-    input.provider === "ollama" || (input.baseUrl || "").includes("11434");
-  if (resolvedKey || isOllama) {
-    const imageUrls = input.notes
-      .map((n) => n.imageDataUrl)
-      .filter((u): u is string => Boolean(u))
-      .slice(0, 3);
-    const result = await callGptChatCompletion({
-      provider: input.provider,
-      baseUrl: input.baseUrl,
-      model: input.model,
-      apiKey: resolvedKey,
-      temperature: 0.4,
-      messages: [
-        {
-          role: "system",
-          content:
-            "你是严谨且富有启发性的高中学科导师，擅长将学生的课堂笔记、截图与疑问整理为结构清晰的 Markdown 结课学习报告文档。",
-        },
-        {
-          role: "user",
-          content: prompt,
-          ...(imageUrls.length > 0 ? { imageDataUrls: imageUrls } : {}),
-        },
-      ],
-    });
-    return {
-      title: `《${input.courseTitle}》结课学习报告`,
-      markdown: result.reply,
-      modelUsed: result.model,
-      source: "openai-compatible",
-      generatedAt: new Date().toISOString(),
-    };
-  }
+  const completion = await runSmartAiCompletion({
+    provider: input.provider,
+    apiKey: input.apiKey,
+    baseUrl: input.baseUrl,
+    model: input.model,
+    chatGptModel: input.chatGptModel,
+    fallbackProvider: input.fallbackProvider,
+    fallbackBaseUrl: input.fallbackBaseUrl,
+    fallbackModel: input.fallbackModel,
+    temperature: 0.4,
+    systemPrompt:
+      "你是严谨且富有启发性的高中学科导师，擅长将学生的课堂笔记、截图与疑问整理为结构清晰的 Markdown 结课学习报告文档。",
+    userPrompt: prompt,
+    imageDataUrls: imageUrls,
+    emptyChannelError:
+      "尚未检测到可用的 AI 通道。请前往「AI 连接中心」登录 ChatGPT 套餐 / OpenRouter，或配置 DeepSeek / Gemini / Claude 等任意 API Key 后再生成结课学习报告。",
+  });
 
-  throw new Error(
-    "尚未连接 AI 端口。请先在「AI 专区 → AI 讲课与连接」中登录 ChatGPT 套餐，或配置 OpenRouter / OpenAI API Key 后再生成结课学习报告。"
-  );
+  return {
+    title: `《${input.courseTitle}》结课学习报告`,
+    markdown: completion.reply,
+    modelUsed: completion.modelUsed,
+    source: completion.source,
+    generatedAt: new Date().toISOString(),
+  };
 }
 
 export interface ExplainDoubtInput {
@@ -461,6 +517,10 @@ export interface ExplainDoubtInput {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
+  chatGptModel?: string;
+  fallbackProvider?: string;
+  fallbackBaseUrl?: string;
+  fallbackModel?: string;
 }
 
 export interface ExplainDoubtResult {
@@ -504,65 +564,30 @@ export async function explainStudentDoubt(
     .filter(Boolean)
     .join("\n");
 
-  // 1. Official Sign in with ChatGPT OAuth
-  if (
-    getChatGptPlanStatus().state === "connected" &&
-    (input.provider === "chatgpt-plan" || !input.apiKey)
-  ) {
-    const { reply, model } = await callChatGptPlanResponses({
-      messages: [
-        {
-          role: "system",
-          content:
-            "你是 StudyLaunch 内置的高中学科金牌导师，擅长把学生零散的疑问与课程体系融合，给出结构清晰、绝不跳步的深度讲解。",
-        },
-        { role: "user", content: fusedPrompt },
-      ],
-      model: input.model,
-    });
-    return {
-      explanation: reply.trim(),
-      modelUsed: model,
-      source: "chatgpt-plan",
-      explainedAt: new Date().toISOString(),
-    };
-  }
+  const completion = await runSmartAiCompletion({
+    provider: input.provider,
+    apiKey: input.apiKey,
+    baseUrl: input.baseUrl,
+    model: input.model,
+    chatGptModel: input.chatGptModel,
+    fallbackProvider: input.fallbackProvider,
+    fallbackBaseUrl: input.fallbackBaseUrl,
+    fallbackModel: input.fallbackModel,
+    temperature: 0.35,
+    systemPrompt:
+      "你是 StudyLaunch 内置的高中学科金牌导师，擅长把学生零散的疑问与课程体系融合，给出结构清晰、绝不跳步的深度讲解。",
+    userPrompt: fusedPrompt,
+    imageDataUrls: input.imageDataUrl ? [input.imageDataUrl] : undefined,
+    emptyChannelError:
+      "尚未检测到可用的 AI 通道。请前往「AI 连接中心」登录 ChatGPT 套餐 / OpenRouter，或配置 DeepSeek / Gemini / Claude 等任意 API Key 后再让 AI 详细讲解。",
+  });
 
-  // 2. Universal AI Provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / Custom)
-  const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
-  const isOllama =
-    input.provider === "ollama" || (input.baseUrl || "").includes("11434");
-  if (resolvedKey || isOllama) {
-    const result = await callGptChatCompletion({
-      provider: input.provider,
-      baseUrl: input.baseUrl,
-      model: input.model,
-      apiKey: resolvedKey,
-      temperature: 0.35,
-      messages: [
-        {
-          role: "system",
-          content:
-            "你是 StudyLaunch 内置的高中学科金牌导师，擅长把学生零散的疑问与课程体系融合，给出结构清晰、绝不跳步的深度讲解。",
-        },
-        {
-          role: "user",
-          content: fusedPrompt,
-          ...(input.imageDataUrl ? { imageDataUrls: [input.imageDataUrl] } : {}),
-        },
-      ],
-    });
-    return {
-      explanation: result.reply,
-      modelUsed: result.model,
-      source: "openai-compatible",
-      explainedAt: new Date().toISOString(),
-    };
-  }
-
-  throw new Error(
-    "尚未连接 AI 端口。请先在「AI 专区 → AI 讲课与连接」中登录 ChatGPT 套餐，或配置 OpenRouter / OpenAI API Key 后再让 AI 详细讲解。"
-  );
+  return {
+    explanation: completion.reply,
+    modelUsed: completion.modelUsed,
+    source: completion.source,
+    explainedAt: new Date().toISOString(),
+  };
 }
 
 

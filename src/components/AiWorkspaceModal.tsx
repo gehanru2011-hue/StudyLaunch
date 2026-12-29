@@ -329,7 +329,7 @@ export function AiWorkspaceModal({
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      if (!isChatGptPlanConnected && gptConfig.apiKey) {
+      if (gptConfig.apiKey) {
         headers["x-gpt-api-key"] = gptConfig.apiKey;
       }
 
@@ -340,24 +340,41 @@ export function AiWorkspaceModal({
         { role: "user" as const, content: trimmed },
       ];
 
+      const primaryProvider = isChatGptPlanConnected
+        ? "chatgpt-plan"
+        : gptConfig.provider || "auto";
+
       const resp = await fetch("/api/gpt/chat", {
         method: "POST",
         headers,
         body: JSON.stringify({
-          provider: isChatGptPlanConnected ? "chatgpt-plan" : gptConfig.provider,
-          baseUrl: isChatGptPlanConnected ? undefined : gptConfig.baseUrl || undefined,
+          provider: primaryProvider,
+          baseUrl: gptConfig.baseUrl || undefined,
           model: isChatGptPlanConnected
             ? selectedPlanModel || undefined
             : gptConfig.model || undefined,
+          chatGptModel: selectedPlanModel || undefined,
+          fallbackProvider: gptConfig.provider || undefined,
+          fallbackBaseUrl: gptConfig.baseUrl || undefined,
+          fallbackModel: gptConfig.model || undefined,
           messages: apiMessages,
         }),
       });
       const data = (await resp.json()) as {
         reply?: string;
         model?: string;
+        routedVia?: string;
         error?: string;
       };
       if (!resp.ok || !data.reply) {
+        if (data.error?.includes("ChatGPT")) {
+          fetch("/api/chatgpt-plan/status")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((s: ChatGptPlanClientStatus | null) => {
+              if (s) setPlanStatus(s);
+            })
+            .catch(() => {});
+        }
         throw new Error(data.error || "AI 回复失败，请检查连接状态。");
       }
       setChatByEvent((prev) => ({
@@ -381,9 +398,15 @@ export function AiWorkspaceModal({
     setExplainingNoteId(targetNote.id);
     setDoubtError(null);
     try {
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+      };
+      if (gptConfig.apiKey) {
+        headers["x-gpt-api-key"] = gptConfig.apiKey;
+      }
       const resp = await fetch("/api/ai/explain-doubt", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers,
         body: JSON.stringify({
           courseTitle: event.title,
           subject: event.subject,
@@ -392,10 +415,18 @@ export function AiWorkspaceModal({
           doubtText: targetNote.text,
           imageDataUrl: targetNote.imageDataUrl,
           learnerProfile,
-          provider: isChatGptPlanConnected ? "chatgpt-plan" : gptConfig.provider,
-          apiKey: isChatGptPlanConnected ? undefined : gptConfig.apiKey,
-          baseUrl: isChatGptPlanConnected ? undefined : gptConfig.baseUrl,
-          model: isChatGptPlanConnected ? selectedPlanModel || undefined : gptConfig.model,
+          provider: isChatGptPlanConnected
+            ? "chatgpt-plan"
+            : gptConfig.provider || "auto",
+          apiKey: gptConfig.apiKey || undefined,
+          baseUrl: gptConfig.baseUrl || undefined,
+          model: isChatGptPlanConnected
+            ? selectedPlanModel || undefined
+            : gptConfig.model || undefined,
+          chatGptModel: selectedPlanModel || undefined,
+          fallbackProvider: gptConfig.provider || undefined,
+          fallbackBaseUrl: gptConfig.baseUrl || undefined,
+          fallbackModel: gptConfig.model || undefined,
         }),
       });
       const data = (await resp.json()) as {
@@ -466,9 +497,15 @@ export function AiWorkspaceModal({
     setGeneratingReport(true);
     setReportError(null);
     try {
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+      };
+      if (gptConfig.apiKey) {
+        headers["x-gpt-api-key"] = gptConfig.apiKey;
+      }
       const resp = await fetch("/api/ai/lesson-report", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers,
         body: JSON.stringify({
           courseTitle: event.title,
           subject: event.subject,
@@ -477,10 +514,18 @@ export function AiWorkspaceModal({
           checklistCompleted: learnerProfile.masteredItems || [],
           checklistPending: learnerProfile.unmasteredItems || [],
           notes,
-          provider: isChatGptPlanConnected ? "chatgpt-plan" : gptConfig.provider,
-          apiKey: isChatGptPlanConnected ? undefined : gptConfig.apiKey,
-          baseUrl: isChatGptPlanConnected ? undefined : gptConfig.baseUrl,
-          model: isChatGptPlanConnected ? selectedPlanModel || undefined : gptConfig.model,
+          provider: isChatGptPlanConnected
+            ? "chatgpt-plan"
+            : gptConfig.provider || "auto",
+          apiKey: gptConfig.apiKey || undefined,
+          baseUrl: gptConfig.baseUrl || undefined,
+          model: isChatGptPlanConnected
+            ? selectedPlanModel || undefined
+            : gptConfig.model || undefined,
+          chatGptModel: selectedPlanModel || undefined,
+          fallbackProvider: gptConfig.provider || undefined,
+          fallbackBaseUrl: gptConfig.baseUrl || undefined,
+          fallbackModel: gptConfig.model || undefined,
         }),
       });
       const data = (await resp.json()) as {

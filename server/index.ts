@@ -498,6 +498,10 @@ app.post("/api/ai/generate-quiz", async (req, res) => {
     apiKey,
     baseUrl,
     model,
+    chatGptModel,
+    fallbackProvider,
+    fallbackBaseUrl,
+    fallbackModel,
   } = (req.body || {}) as {
     courseTitle?: string;
     subject?: string;
@@ -518,7 +522,15 @@ app.post("/api/ai/generate-quiz", async (req, res) => {
     apiKey?: string;
     baseUrl?: string;
     model?: string;
+    chatGptModel?: string;
+    fallbackProvider?: string;
+    fallbackBaseUrl?: string;
+    fallbackModel?: string;
   };
+  const headerQuizKey =
+    typeof req.headers["x-gpt-api-key"] === "string"
+      ? req.headers["x-gpt-api-key"].trim()
+      : "";
 
   if (!courseTitle?.trim()) {
     res.status(400).json({ error: "缺少课程标题，无法生成针对性题目。" });
@@ -539,9 +551,13 @@ app.post("/api/ai/generate-quiz", async (req, res) => {
       focusNote,
       learnerProfile,
       provider,
-      apiKey,
+      apiKey: apiKey || headerQuizKey || undefined,
       baseUrl,
       model,
+      chatGptModel,
+      fallbackProvider,
+      fallbackBaseUrl,
+      fallbackModel,
     });
     res.json({ ok: true, quiz: result });
   } catch (err) {
@@ -565,6 +581,10 @@ app.post("/api/ai/lesson-report", async (req, res) => {
     apiKey,
     baseUrl,
     model,
+    chatGptModel,
+    fallbackProvider,
+    fallbackBaseUrl,
+    fallbackModel,
   } = (req.body || {}) as {
     courseTitle?: string;
     subject?: string;
@@ -583,7 +603,15 @@ app.post("/api/ai/lesson-report", async (req, res) => {
     apiKey?: string;
     baseUrl?: string;
     model?: string;
+    chatGptModel?: string;
+    fallbackProvider?: string;
+    fallbackBaseUrl?: string;
+    fallbackModel?: string;
   };
+  const headerReportKey =
+    typeof req.headers["x-gpt-api-key"] === "string"
+      ? req.headers["x-gpt-api-key"].trim()
+      : "";
 
   if (!courseTitle?.trim()) {
     res.status(400).json({ ok: false, error: "缺少课程标题，无法生成结课报告。" });
@@ -600,9 +628,13 @@ app.post("/api/ai/lesson-report", async (req, res) => {
       checklistPending: Array.isArray(checklistPending) ? checklistPending : [],
       notes: Array.isArray(notes) ? notes : [],
       provider,
-      apiKey,
+      apiKey: apiKey || headerReportKey || undefined,
       baseUrl,
       model,
+      chatGptModel,
+      fallbackProvider,
+      fallbackBaseUrl,
+      fallbackModel,
     });
     res.json({ ok: true, report });
   } catch (err) {
@@ -626,6 +658,10 @@ app.post("/api/ai/explain-doubt", async (req, res) => {
     apiKey,
     baseUrl,
     model,
+    chatGptModel,
+    fallbackProvider,
+    fallbackBaseUrl,
+    fallbackModel,
   } = (req.body || {}) as {
     courseTitle?: string;
     subject?: string;
@@ -645,7 +681,15 @@ app.post("/api/ai/explain-doubt", async (req, res) => {
     apiKey?: string;
     baseUrl?: string;
     model?: string;
+    chatGptModel?: string;
+    fallbackProvider?: string;
+    fallbackBaseUrl?: string;
+    fallbackModel?: string;
   };
+  const headerDoubtKey =
+    typeof req.headers["x-gpt-api-key"] === "string"
+      ? req.headers["x-gpt-api-key"].trim()
+      : "";
 
   if (!doubtText?.trim() && !imageDataUrl) {
     res.status(400).json({ ok: false, error: "请先输入不懂的点或粘贴题目截图。" });
@@ -662,9 +706,13 @@ app.post("/api/ai/explain-doubt", async (req, res) => {
       imageDataUrl,
       learnerProfile,
       provider,
-      apiKey,
+      apiKey: apiKey || headerDoubtKey || undefined,
       baseUrl,
       model,
+      chatGptModel,
+      fallbackProvider,
+      fallbackBaseUrl,
+      fallbackModel,
     });
     res.json({ ok: true, result });
   } catch (err) {
@@ -948,70 +996,163 @@ app.post("/api/ai/test-connection", async (req, res) => {
 
 app.post("/api/gpt/chat", async (req, res) => {
   const messages = req.body?.messages as GptChatMessage[] | undefined;
-  const model = typeof req.body?.model === "string" ? req.body.model : undefined;
+  const model = typeof req.body?.model === "string" ? req.body.model.trim() : undefined;
+  const chatGptModel =
+    typeof req.body?.chatGptModel === "string"
+      ? req.body.chatGptModel.trim()
+      : undefined;
   const provider =
     typeof req.body?.provider === "string" && req.body.provider.trim()
       ? req.body.provider.trim()
       : undefined;
   const customBaseUrl =
     typeof req.body?.baseUrl === "string" ? req.body.baseUrl.trim() : undefined;
+  const fallbackProvider =
+    typeof req.body?.fallbackProvider === "string" &&
+    req.body.fallbackProvider.trim()
+      ? req.body.fallbackProvider.trim()
+      : undefined;
+  const fallbackBaseUrl =
+    typeof req.body?.fallbackBaseUrl === "string" &&
+    req.body.fallbackBaseUrl.trim()
+      ? req.body.fallbackBaseUrl.trim()
+      : undefined;
+  const fallbackModel =
+    typeof req.body?.fallbackModel === "string" &&
+    req.body.fallbackModel.trim()
+      ? req.body.fallbackModel.trim()
+      : undefined;
 
   if (!Array.isArray(messages) || messages.length === 0) {
     res.status(400).json({ error: "缺少对话消息内容 (messages)" });
     return;
   }
 
-  // 1. Prefer official ChatGPT plan OAuth connection if active or explicitly selected
-  const planStatus = getChatGptPlanStatus();
-  if (
-    provider === "chatgpt-plan" ||
-    (!provider && planStatus.state === "connected")
-  ) {
-    try {
-      const result = await callChatGptPlanResponses({ messages, model });
-      res.json(result);
-      return;
-    } catch (err) {
-      res.status(502).json({
-        error: err instanceof Error ? err.message : "ChatGPT 套餐调用失败",
-      });
-      return;
-    }
-  }
-
-  // 2. Universal AI provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / SiliconFlow / Qwen / Kimi / GLM / Grok / Groq / Ollama / Custom)
+  const planConnected = getChatGptPlanStatus().state === "connected";
   const serverKey = process.env.OPENAI_API_KEY?.trim();
   const headerKey =
     typeof req.headers["x-gpt-api-key"] === "string"
       ? req.headers["x-gpt-api-key"].trim()
       : "";
-  const effectiveKey = headerKey || serverKey || "";
+  const bodyKey =
+    typeof req.body?.apiKey === "string" ? req.body.apiKey.trim() : "";
+  const effectiveKey = headerKey || bodyKey || serverKey || "";
+
+  const resolvedApiProvider =
+    provider && provider !== "chatgpt-plan" && provider !== "auto"
+      ? provider
+      : fallbackProvider && fallbackProvider !== "chatgpt-plan"
+      ? fallbackProvider
+      : "openai";
+  const resolvedApiBaseUrl =
+    (provider && provider !== "chatgpt-plan" && provider !== "auto"
+      ? customBaseUrl
+      : undefined) ||
+    fallbackBaseUrl ||
+    customBaseUrl ||
+    process.env.OPENAI_BASE_URL;
+  const resolvedApiModel =
+    (provider && provider !== "chatgpt-plan" && provider !== "auto"
+      ? model
+      : undefined) ||
+    fallbackModel ||
+    (provider !== "chatgpt-plan" ? model : undefined);
   const isOllama =
-    provider === "ollama" || (customBaseUrl || "").includes("11434");
+    resolvedApiProvider === "ollama" ||
+    (resolvedApiBaseUrl || "").includes("11434");
+  const hasApiProvider = Boolean(effectiveKey || isOllama);
 
-  if (!effectiveKey && !isOllama) {
-    res.status(503).json({
-      code: "MISSING_GPT_KEY",
-      error:
-        "尚未连接 AI 端口。请前往「AI 连接中心」登录 ChatGPT 套餐，或配置 DeepSeek / Gemini / Claude / 自定义 API Key。",
+  const runChatGptPlan = async () => {
+    const result = await callChatGptPlanResponses({
+      messages,
+      model:
+        chatGptModel || (provider === "chatgpt-plan" ? model : undefined),
     });
-    return;
-  }
+    return { ...result, routedVia: "chatgpt-plan" };
+  };
 
-  try {
+  const runApiProvider = async () => {
     const result = await callGptChatCompletion({
       messages,
-      model,
-      provider: provider || "openai",
-      baseUrl: customBaseUrl || process.env.OPENAI_BASE_URL,
+      model: resolvedApiModel,
+      provider: resolvedApiProvider,
+      baseUrl: resolvedApiBaseUrl,
       apiKey: effectiveKey,
     });
-    res.json(result);
-  } catch (err) {
-    res.status(502).json({
-      error: err instanceof Error ? err.message : "AI 接口调用失败",
-    });
+    return { ...result, routedVia: resolvedApiProvider };
+  };
+
+  // 1. If an explicit API provider is selected and ready -> try it first, fail over to ChatGPT Plan if connected
+  const preferApiFirst =
+    Boolean(provider && provider !== "chatgpt-plan" && provider !== "auto") &&
+    hasApiProvider;
+
+  if (preferApiFirst) {
+    try {
+      res.json(await runApiProvider());
+      return;
+    } catch (apiErr) {
+      if (planConnected) {
+        try {
+          res.json(await runChatGptPlan());
+          return;
+        } catch {
+          // fall through to report primary API error
+        }
+      }
+      res.status(502).json({
+        error: apiErr instanceof Error ? apiErr.message : "AI 接口调用失败",
+      });
+      return;
+    }
   }
+
+  // 2. If ChatGPT Plan OAuth is connected -> try it first, automatically fail over to API provider if available
+  if (planConnected) {
+    try {
+      res.json(await runChatGptPlan());
+      return;
+    } catch (planErr) {
+      if (hasApiProvider) {
+        try {
+          res.json(await runApiProvider());
+          return;
+        } catch (fallbackErr) {
+          res.status(502).json({
+            error:
+              fallbackErr instanceof Error
+                ? fallbackErr.message
+                : "备用 AI 通道调用失败",
+          });
+          return;
+        }
+      }
+      res.status(502).json({
+        error: planErr instanceof Error ? planErr.message : "ChatGPT 套餐调用失败",
+      });
+      return;
+    }
+  }
+
+  // 3. ChatGPT Plan is NOT connected (e.g. cold start / not signed in) -> automatically use API provider if ready!
+  if (hasApiProvider) {
+    try {
+      res.json(await runApiProvider());
+      return;
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : "AI 接口调用失败",
+      });
+      return;
+    }
+  }
+
+  // 4. Neither channel is currently available
+  res.status(503).json({
+    code: "MISSING_GPT_KEY",
+    error:
+      "尚未检测到可用的 AI 通道（ChatGPT 套餐未连接或已因服务重启过期，且未配置 API Key）。请前往「AI 连接中心」一键登录 ChatGPT / OpenRouter，或配置 DeepSeek / Gemini / Claude 等任意 API Key。",
+  });
 });
 
 // Serve built SPA in production
