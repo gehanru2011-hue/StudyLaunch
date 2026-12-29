@@ -198,7 +198,6 @@
 
 /* Apple Liquid Glass Unified Morphing Sidebar (Viscous Elastic Stretch + Optical Blur Dissolve) */
 .apple-sidebar-shell {
-  position: relative;
   border-radius: 26px;
   background: linear-gradient(
     145deg,
