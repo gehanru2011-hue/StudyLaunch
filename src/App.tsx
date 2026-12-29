@@ -1620,7 +1620,10 @@ export function App() {
               lastManualSyncAt={lastManualSyncAt}
               syncingGoogleCal={syncingGoogleCal}
               onManualSyncProgress={() => void handleManualSyncProgress()}
-              onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}
+              onOpenScheduleBuilder={() => {
+                setAiWorkspaceTab("tutor");
+                setAiWorkspaceOpen(true);
+              }}
               onConnectGoogleCalendar={() => void handleConnectGoogleCalendar()}
               onSignInGoogle={() => void handleSignInGoogle()}
               onSignOut={() => void signOutUser()}
@@ -1735,12 +1738,10 @@ export function App() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        serverConfig={serverConfig}
-        sessionApiKey={sessionApiKey}
-        onSaveSessionApiKey={handleSaveSessionApiKey}
-        gptConfig={gptConfig}
-        onSaveGptConfig={handleSaveGptConfig}
-        onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
+        onOpenAiConnect={() => {
+          setAiWorkspaceTab("connect");
+          setAiWorkspaceOpen(true);
+        }}
         onConnectGoogleCalendar={() => void handleConnectGoogleCalendar()}
         onSyncGoogleCalendar={handleSyncGoogleCalendar}
         syncingCalendar={syncingCalendar}
@@ -1778,12 +1779,16 @@ export function App() {
           checkedItems={checklistMap[selectedEvent.id] || []}
           gptConfig={gptConfig}
           hasServerOpenAiKey={Boolean(serverConfig?.hasServerOpenAiKey)}
+          hasServerGeminiKey={Boolean(serverConfig?.hasServerGeminiKey)}
+          sessionGeminiKey={sessionApiKey}
+          onSaveSessionGeminiKey={handleSaveSessionApiKey}
           savedReport={lessonReportsMap[selectedEvent.id] || null}
           studentName={activeStudent?.name}
           onClose={() => setAiWorkspaceOpen(false)}
           onSaveGptConfig={handleSaveGptConfig}
           onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}
           onDisconnectGpt={() =>
             handleSaveGptConfig({
               apiKey: "",

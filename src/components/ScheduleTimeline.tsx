@@ -18,7 +18,6 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
-  Wand2,
 } from "lucide-react";
 import type { User } from "firebase/auth";
 import type {
@@ -278,18 +277,18 @@ export function ScheduleTimeline({
               </span>
             </button>
 
-            {/* AI Schedule Builder & Templates */}
+            {/* Unified Entry to AI Studio (All AI features live here) */}
             <button
               type="button"
               onClick={onOpenScheduleBuilder}
-              title="AI 教材自动排课、提示词工坊、教材模板与多学生档案"
-              className="hig-hairline inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white/85 px-2.5 text-xs font-semibold text-[#1D1D1F] transition hover:border-[#0071E3]/35 hover:bg-white hover:text-[#0071E3] hover:shadow-2xs"
+              title="进入 AI 智学空间（AI 讲课 · 针对性出题 · 错题精讲与结课报告 · AI 排课 · AI 连接中心）"
+              className="hig-pill-primary inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold"
             >
-              <Wand2 className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {activeStudentName && activeStudentName !== "默认学生"
-                  ? `${activeStudentName} · AI排课`
-                  : "AI 排课·模板"}
+                  ? `${activeStudentName} · AI 智学空间`
+                  : "AI 智学空间"}
               </span>
             </button>
 

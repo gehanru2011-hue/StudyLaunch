@@ -203,6 +203,9 @@ interface AiConnectionHubPanelProps {
   ) => void;
   gptConfig: GptBridgeConfig;
   hasServerOpenAiKey: boolean;
+  hasServerGeminiKey?: boolean;
+  sessionGeminiKey?: string;
+  onSaveSessionGeminiKey?: (key: string) => void;
   onSaveGptConfig: (config: GptBridgeConfig) => void;
   onStartOpenRouterOAuth: () => Promise<void>;
   onDisconnectGpt: () => void;
@@ -216,10 +219,14 @@ export function AiConnectionHubPanel({
   onPlanStatusUpdated,
   gptConfig,
   hasServerOpenAiKey,
+  hasServerGeminiKey,
+  sessionGeminiKey = "",
+  onSaveSessionGeminiKey,
   onSaveGptConfig,
   onStartOpenRouterOAuth,
   onDisconnectGpt,
 }: AiConnectionHubPanelProps) {
+  const [geminiKeyDraft, setGeminiKeyDraft] = useState(sessionGeminiKey);
   // ChatGPT Plan OAuth local UI states
   const [startingSignIn, setStartingSignIn] = useState(false);
   const [pendingAuthUrl, setPendingAuthUrl] = useState<string | null>(null);
@@ -861,6 +868,73 @@ export function AiConnectionHubPanel({
           </div>
         </div>
       </div>
+
+      {/* Gemini Grounding Retrieval Key (Moved out of App Settings into AI Hub) */}
+      {onSaveSessionGeminiKey && (
+        <div className="hig-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[#1D1D1F]">
+                Gemini Grounding · 实时权威资源检索密钥
+              </h3>
+              <p className="mt-0.5 text-xs text-[#6E6E73]">
+                用于主页「学习直达包」调用 Google Search Grounding 实时检索考点与权威链接（仅存当前会话，关闭即销毁）。
+              </p>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                hasServerGeminiKey
+                  ? "bg-[#ECFDF5] text-[#047857]"
+                  : sessionGeminiKey
+                  ? "bg-[#EBF4FF] text-[#005BB5]"
+                  : "bg-[#FEF3C7] text-[#92400E]"
+              }`}
+            >
+              {hasServerGeminiKey
+                ? "服务端已配置"
+                : sessionGeminiKey
+                ? "会话密钥已生效"
+                : "离线降级模式"}
+            </span>
+          </div>
+
+          {!hasServerGeminiKey && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                value={geminiKeyDraft}
+                onChange={(e) => setGeminiKeyDraft(e.target.value)}
+                placeholder="可选：粘贴 Gemini API Key 用于实时课程检索"
+                autoComplete="off"
+                className="hig-hairline h-10 min-w-[220px] flex-1 rounded-xl bg-[#FAFAFC] px-3.5 font-mono text-xs text-[#1D1D1F] focus:border-[#0071E3] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  onSaveSessionGeminiKey(geminiKeyDraft.trim());
+                  setFeedback("已更新 Gemini 实时检索会话密钥。");
+                }}
+                className="hig-pill-primary h-10 rounded-full px-4 text-xs font-semibold"
+              >
+                保存检索密钥
+              </button>
+              {sessionGeminiKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGeminiKeyDraft("");
+                    onSaveSessionGeminiKey("");
+                    setFeedback("已清除 Gemini 实时检索会话密钥。");
+                  }}
+                  className="hig-hairline h-10 rounded-full bg-white px-3.5 text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2]"
+                >
+                  清除
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

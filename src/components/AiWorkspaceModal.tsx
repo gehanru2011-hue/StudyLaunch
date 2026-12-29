@@ -70,12 +70,16 @@ interface AiWorkspaceModalProps {
   checkedItems: boolean[];
   gptConfig: GptBridgeConfig;
   hasServerOpenAiKey: boolean;
+  hasServerGeminiKey?: boolean;
+  sessionGeminiKey?: string;
+  onSaveSessionGeminiKey?: (key: string) => void;
   savedReport: StoredLessonReport | null;
   studentName?: string;
   onClose: () => void;
   onSaveGptConfig: (config: GptBridgeConfig) => void;
   onStartOpenRouterOAuth: () => Promise<void>;
   onOpenSettings: () => void;
+  onOpenScheduleBuilder?: () => void;
   onDisconnectGpt: () => void;
   onSaveLessonReport: (eventId: string, report: StoredLessonReport) => void;
   onMarkCourseCompleted: (eventId: string) => void;
@@ -170,11 +174,15 @@ export function AiWorkspaceModal({
   checkedItems,
   gptConfig,
   hasServerOpenAiKey,
+  hasServerGeminiKey,
+  sessionGeminiKey,
+  onSaveSessionGeminiKey,
   savedReport,
   studentName,
   onClose,
   onSaveGptConfig,
   onStartOpenRouterOAuth,
+  onOpenScheduleBuilder,
   onDisconnectGpt,
   onSaveLessonReport,
   onMarkCourseCompleted,
@@ -601,6 +609,21 @@ export function AiWorkspaceModal({
                 />
               </button>
             </div>
+
+            {onOpenScheduleBuilder && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenScheduleBuilder();
+                }}
+                title="AI 教材自动排课、提示词工坊、教材模板与多学生档案"
+                className="hig-hairline hidden h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-[#1D1D1F] transition hover:border-[#0071E3]/40 hover:bg-[#F0F7FF] hover:text-[#0071E3] sm:inline-flex"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+                <span>AI 排课·模板</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1293,6 +1316,9 @@ export function AiWorkspaceModal({
               }}
               gptConfig={gptConfig}
               hasServerOpenAiKey={hasServerOpenAiKey}
+              hasServerGeminiKey={hasServerGeminiKey}
+              sessionGeminiKey={sessionGeminiKey}
+              onSaveSessionGeminiKey={onSaveSessionGeminiKey}
               onSaveGptConfig={onSaveGptConfig}
               onStartOpenRouterOAuth={onStartOpenRouterOAuth}
               onDisconnectGpt={onDisconnectGpt}

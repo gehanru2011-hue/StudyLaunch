@@ -1,22 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Bot,
   CloudDownload,
-  KeyRound,
-  Link2,
   RotateCcw,
-  ShieldAlert,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import type {
   EventCategory,
-  ServerConfigStatus,
   StudyEvent,
   StudySubject,
 } from "../types/study.js";
-import type { GptBridgeConfig } from "./AiTutorBridgePanel.js";
 
 /**
  * Safari fallback for <dialog closedby="any"> light-dismiss per Modern Web Guidance.
@@ -85,12 +80,7 @@ function useDialogLightDismiss(
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
-  serverConfig: ServerConfigStatus | null;
-  sessionApiKey: string;
-  onSaveSessionApiKey: (key: string) => void;
-  gptConfig: GptBridgeConfig;
-  onSaveGptConfig: (next: GptBridgeConfig) => void;
-  onStartOpenRouterOAuth: () => Promise<void>;
+  onOpenAiConnect?: () => void;
   onConnectGoogleCalendar: () => void;
   onSyncGoogleCalendar: () => Promise<void>;
   syncingCalendar: boolean;
@@ -102,12 +92,7 @@ interface SettingsModalProps {
 export function SettingsModal({
   open,
   onClose,
-  serverConfig,
-  sessionApiKey,
-  onSaveSessionApiKey,
-  gptConfig,
-  onSaveGptConfig,
-  onStartOpenRouterOAuth,
+  onOpenAiConnect,
   onConnectGoogleCalendar,
   onSyncGoogleCalendar,
   syncingCalendar,
@@ -116,19 +101,6 @@ export function SettingsModal({
   onClearPackCache,
 }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [keyDraft, setKeyDraft] = useState(sessionApiKey);
-  const [gptKeyDraft, setGptKeyDraft] = useState(gptConfig.apiKey);
-  const [gptBaseUrlDraft, setGptBaseUrlDraft] = useState(gptConfig.baseUrl);
-  const [gptModelDraft, setGptModelDraft] = useState(gptConfig.model);
-
-  useEffect(() => {
-    if (open) {
-      setKeyDraft(sessionApiKey);
-      setGptKeyDraft(gptConfig.apiKey);
-      setGptBaseUrlDraft(gptConfig.baseUrl);
-      setGptModelDraft(gptConfig.model);
-    }
-  }, [open, sessionApiKey, gptConfig]);
 
   useDialogLightDismiss(dialogRef, open, onClose);
 
@@ -144,7 +116,7 @@ export function SettingsModal({
             id="settings-dialog-title"
             className="text-base font-semibold text-[#1D1D1F]"
           >
-            应用设置、GPT 桥接与日历同步
+            应用设置
           </h1>
           <button
             type="button"
@@ -157,180 +129,15 @@ export function SettingsModal({
         </div>
 
         <div className="space-y-4 overflow-y-auto px-5 py-4 text-xs">
-          {/* 1. GPT Bridge Config */}
-          <div className="hig-hairline space-y-2.5 rounded-xl p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-semibold text-[#1D1D1F]">
-                <Bot className="h-4 w-4 text-[#10A37F]" aria-hidden="true" />
-                <span>GPT 站内桥接配置</span>
-              </div>
-              <span className="rounded-full bg-[#F2F2F7] px-2 py-0.5 text-[11px] text-[#515154]">
-                {gptConfig.connectedViaOAuth
-                  ? "OpenRouter OAuth 已连接"
-                  : gptConfig.apiKey
-                  ? "会话密钥已连接"
-                  : serverConfig?.hasServerOpenAiKey
-                  ? "服务端密钥已配置"
-                  : "未连接"}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void onStartOpenRouterOAuth()}
-                className="hig-touch-target inline-flex items-center gap-1.5 rounded-xl bg-[#1D1D1F] px-3.5 py-2 font-medium text-white transition hover:bg-[#3A3A3C]"
-              >
-                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>通过 OpenRouter OAuth PKCE 一键连接</span>
-              </button>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <div className="flex items-start gap-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-2.5 text-[11px] text-[#92400E]">
-                <ShieldAlert
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>
-                  手动填写的 OpenAI API Key / 兼容中转站密钥仅保存在当前标签页的{" "}
-                  <code>sessionStorage</code> 中，关闭即销毁。
-                </span>
-              </div>
-              <input
-                type="password"
-                value={gptKeyDraft}
-                onChange={(e) => setGptKeyDraft(e.target.value)}
-                placeholder="OpenAI API Key 或 OpenRouter / 中转站 sk-... 密钥"
-                autoComplete="off"
-                className="hig-hairline w-full rounded-lg px-3 py-2 text-xs focus:border-[#0071E3] focus:outline-none"
-              />
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                  type="url"
-                  value={gptBaseUrlDraft}
-                  onChange={(e) => setGptBaseUrlDraft(e.target.value)}
-                  placeholder="可选自定义 Base URL（默认 OpenAI/OpenRouter）"
-                  className="hig-hairline w-full rounded-lg px-3 py-2 text-xs focus:border-[#0071E3] focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={gptModelDraft}
-                  onChange={(e) => setGptModelDraft(e.target.value)}
-                  placeholder="模型名（如 openai/gpt-4o-mini 或 gpt-4o）"
-                  className="hig-hairline w-full rounded-lg px-3 py-2 text-xs focus:border-[#0071E3] focus:outline-none"
-                />
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onSaveGptConfig({
-                      apiKey: gptKeyDraft.trim(),
-                      baseUrl: gptBaseUrlDraft.trim(),
-                      model: gptModelDraft.trim() || "openai/gpt-4o-mini",
-                      provider:
-                        gptKeyDraft.trim().startsWith("sk-or-") ||
-                        gptBaseUrlDraft.includes("openrouter")
-                          ? "openrouter"
-                          : "openai",
-                      connectedViaOAuth: false,
-                    })
-                  }
-                  className="rounded-lg bg-[#0071E3] px-3.5 py-2 font-medium text-white transition hover:bg-[#0062C4]"
-                >
-                  保存 GPT 配置
-                </button>
-                {gptConfig.apiKey && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGptKeyDraft("");
-                      setGptBaseUrlDraft("");
-                      onSaveGptConfig({
-                        apiKey: "",
-                        baseUrl: "",
-                        model: "openai/gpt-4o-mini",
-                        provider: "openrouter",
-                        connectedViaOAuth: false,
-                      });
-                    }}
-                    className="hig-hairline rounded-lg px-3 py-2 font-medium text-[#DC2626] transition hover:bg-[#FEF2F2]"
-                  >
-                    断开并清除
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Gemini API Key */}
-          <div className="hig-hairline space-y-2.5 rounded-xl p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-semibold text-[#1D1D1F]">
-                <KeyRound className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-                <span>Gemini Grounding 实时检索配置</span>
-              </div>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                  serverConfig?.hasServerGeminiKey
-                    ? "bg-[#ECFDF5] text-[#047857]"
-                    : sessionApiKey
-                    ? "bg-[#EBF4FF] text-[#005BB5]"
-                    : "bg-[#FEF3C7] text-[#92400E]"
-                }`}
-              >
-                {serverConfig?.hasServerGeminiKey
-                  ? "服务端已配置"
-                  : sessionApiKey
-                  ? "会话临时密钥"
-                  : "离线降级模式"}
-              </span>
-            </div>
-
-            {!serverConfig?.hasServerGeminiKey && (
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  value={keyDraft}
-                  onChange={(e) => setKeyDraft(e.target.value)}
-                  placeholder="可选：粘贴临时 Gemini API Key（仅存 sessionStorage）"
-                  autoComplete="off"
-                  className="hig-hairline flex-1 rounded-lg px-3 py-2 text-xs focus:border-[#0071E3] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => onSaveSessionApiKey(keyDraft.trim())}
-                  className="rounded-lg bg-[#0071E3] px-3.5 py-2 font-medium text-white transition hover:bg-[#0062C4]"
-                >
-                  保存
-                </button>
-                {sessionApiKey && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKeyDraft("");
-                      onSaveSessionApiKey("");
-                    }}
-                    aria-label="清除 Gemini 会话密钥"
-                    className="hig-hairline rounded-lg px-2.5 py-2 text-[#DC2626] transition hover:bg-[#FEF2F2]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 3. Google Calendar Sync */}
-          <div className="hig-hairline space-y-2.5 rounded-xl p-4">
+          {/* 1. Google Calendar Sync */}
+          <div className="hig-hairline space-y-2.5 rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 font-semibold text-[#1D1D1F]">
                 <CloudDownload
                   className="h-4 w-4 text-[#0071E3]"
                   aria-hidden="true"
                 />
-                <span>Google Calendar 实时同步</span>
+                <span>Google Calendar 日历数据源</span>
               </div>
               <span className="rounded-full bg-[#F2F2F7] px-2 py-0.5 text-[11px] text-[#515154]">
                 OAuth 只读 + 环境变量备选
@@ -340,7 +147,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={onConnectGoogleCalendar}
-                className="rounded-lg bg-[#0071E3] px-3 py-2 font-medium text-white transition hover:bg-[#0062C4]"
+                className="rounded-full bg-[#0071E3] px-4 py-2 font-medium text-white transition hover:bg-[#0077ED]"
               >
                 Google 账号 OAuth 实时拉取日历
               </button>
@@ -348,21 +155,21 @@ export function SettingsModal({
                 type="button"
                 disabled={syncingCalendar}
                 onClick={onSyncGoogleCalendar}
-                className="hig-hairline inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7] disabled:opacity-50"
+                className="hig-hairline inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7] disabled:opacity-50"
               >
                 <CloudDownload className="h-3.5 w-3.5" aria-hidden="true" />
                 {syncingCalendar ? "拉取中..." : "服务端环境变量只读拉取"}
               </button>
             </div>
             {syncMessage && (
-              <p className="rounded-lg bg-[#F5F5F7] px-3 py-2 text-[11px] text-[#424245]">
+              <p className="rounded-xl bg-[#F5F5F7] px-3 py-2 text-[11px] text-[#424245]">
                 {syncMessage}
               </p>
             )}
           </div>
 
-          {/* 4. Local Data & Cache Management */}
-          <div className="hig-hairline space-y-2.5 rounded-xl p-4">
+          {/* 2. Local Data & Cache Management */}
+          <div className="hig-hairline space-y-2.5 rounded-2xl p-4">
             <div className="flex items-center gap-1.5 font-semibold text-[#1D1D1F]">
               <AlertTriangle className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
               <span>本地数据与缓存管理</span>
@@ -371,7 +178,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={onClearPackCache}
-                className="hig-hairline inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
+                className="hig-hairline inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 清除学习直达包 24h 缓存
@@ -379,13 +186,33 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={onResetToSnapshot}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 font-medium text-[#B91C1C] transition hover:bg-[#FEE2E2]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-4 py-2 font-medium text-[#B91C1C] transition hover:bg-[#FEE2E2]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 恢复内置课表快照
               </button>
             </div>
           </div>
+
+          {/* Info pointer: All AI configs live strictly inside AI Studio */}
+          {onOpenAiConnect && (
+            <div className="hig-hairline flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F5FAFF] px-4 py-3 text-[11px] text-[#005BB5]">
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>ChatGPT / DeepSeek / Gemini / Claude 等全部 AI 连接已统一归口至「AI 智学空间」</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAiConnect();
+                }}
+                className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1 font-semibold text-white hover:bg-[#0077ED]"
+              >
+                前往 AI 连接中心
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </dialog>
