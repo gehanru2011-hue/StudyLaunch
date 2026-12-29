@@ -817,6 +817,62 @@ export function AiWorkspaceModal({
 
             {/* Right Main Codex-Style Conversation Area */}
             <div className="flex min-w-0 flex-1 flex-col bg-white">
+              {/* End-of-Lesson AI Study Report Action Bar (Directly in Main AI Tutor Interface) */}
+              <div className="hig-hairline-b bg-gradient-to-r from-[#F0F7FF] via-[#F7FAFF] to-[#EEF6FF] px-4 py-3 sm:px-6">
+                <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#1D1D1F] sm:text-sm">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+                      <span>完成结课 · 生成本节 AI 学习报告文档</span>
+                      {savedReport && (
+                        <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#047857]">
+                          已归档
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#515154]">
+                      AI 将综合你的 {notes.length} 条笔记/疑问与掌握状态生成专属 Markdown 结课文档，自动归档在本课程卡片内并完成打卡。
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {savedReport && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("notes")}
+                        className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#047857] transition hover:bg-[#ECFDF5]"
+                      >
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>查看已归档报告</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={generatingReport}
+                      onClick={() => void handleFinishLessonAndGenerateReport()}
+                      className="hig-pill-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-60"
+                    >
+                      {generatingReport ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {generatingReport
+                          ? "AI 正在整理结课报告..."
+                          : savedReport
+                          ? "重新生成并更新报告"
+                          : "完成结课并生成学习报告"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+                {reportError && (
+                  <div className="mx-auto mt-2 max-w-3xl rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-[11px] text-[#B91C1C]">
+                    {reportError}
+                  </div>
+                )}
+              </div>
+
               {/* Scrollable Messages Stream */}
               <div className="hig-scroll flex-1 overflow-y-auto px-4 py-6 sm:px-8">
                 <div className="mx-auto max-w-3xl space-y-5">

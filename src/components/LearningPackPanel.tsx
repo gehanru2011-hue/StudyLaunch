@@ -127,6 +127,13 @@ export function LearningPackPanel({
   const isOfflinePack = pack?.modelUsed === "offline-fallback";
   const isSpecial = event.category === "special";
 
+  // Automatically start the focus timer whenever the student clicks any external learning link
+  const ensureTimerStarted = () => {
+    if (!isTimerRunning) {
+      onToggleTimer();
+    }
+  };
+
   return (
     <section
       aria-label="Gemini 智能检索学习直达包"
@@ -191,6 +198,102 @@ export function LearningPackPanel({
 
       {/* Main Body */}
       <div className="flex-1 space-y-4 px-6 py-5">
+        {/* TOP PROMINENT FOCUS TIMER BAR (Always at the very top, auto-starts on any link jump) */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-5 py-4 transition-all ${
+            isTimerRunning
+              ? "border-[#0071E3]/35 bg-gradient-to-r from-[#EBF5FF] via-white to-[#ECFDF5]/80 shadow-[0_8px_24px_-12px_rgba(0,113,227,0.28)]"
+              : "border-black/[0.08] bg-gradient-to-r from-[#F5F5F7] via-white to-[#F5FAFF] shadow-2xs"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-3.5">
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+                isTimerRunning
+                  ? "bg-[#0071E3] text-white shadow-sm"
+                  : "bg-[#1D1D1F] text-white"
+              }`}
+            >
+              <Timer className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-xs font-semibold tracking-wide text-[#515154]">
+                  学习专注计时
+                </span>
+                <span className="font-mono text-2xl font-bold leading-none tracking-tight tabular-nums text-[#1D1D1F] sm:text-[28px]">
+                  {formatHhMmSs(focusRecord.focusSec)}
+                </span>
+                {isTimerRunning ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                    <span>专注计时中</span>
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-[#E5E5EA]/80 px-2.5 py-0.5 text-[11px] font-medium text-[#515154]">
+                    点击任意学习跳转链接将自动开始记录
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-[#6E6E73]">
+                切出 <strong className="text-[#1D1D1F]">{focusRecord.awayCount}</strong>{" "}
+                次 (
+                <span className="tabular-nums font-medium text-[#1D1D1F]">
+                  {formatMmSs(focusRecord.awaySec)}
+                </span>
+                ) · 仅计时运行时静默记录，不弹警告框
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleTimer}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-xs font-semibold text-white transition ${
+                isTimerRunning
+                  ? "bg-[#1D1D1F] hover:bg-[#3A3A3C]"
+                  : "hig-pill-primary shadow-sm"
+              }`}
+            >
+              {isTimerRunning ? (
+                <>
+                  <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>暂停计时</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>开始专注</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onEnterZen}
+              className="hig-hairline inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-[#1D1D1F] shadow-2xs transition hover:bg-[#F5F5F7]"
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>沉浸空间</span>
+            </button>
+            {screenCaptureSupported && (
+              <button
+                type="button"
+                onClick={onToggleScreenCapture}
+                title="需本人手动同意浏览器屏幕共享弹窗，切屏时截取压缩缩略图供家长后台查看，浏览器顶部全程提示且随时可停"
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-medium transition ${
+                  screenCaptureActive
+                    ? "border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
+                    : "hig-hairline bg-white text-[#515154] shadow-2xs hover:bg-[#F5F5F7]"
+                }`}
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{screenCaptureActive ? "监考截屏中" : "开启监考截屏"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Loading Skeleton */}
         {loading && (
           <div className="space-y-4" aria-live="polite" aria-busy="true">
@@ -254,158 +357,12 @@ export function LearningPackPanel({
           </div>
         )}
 
-        {/* Pack Content */}
+        {/* Pack Content — Apple Two-Column Left / Right Split Layout */}
         {!loading && pack && (
           <>
-            {/* Hero Primary Launch CTA: Direct Bilibili Video (GPT + Reputed Creator) */}
-            {!isSpecial ? (
-              <div className="rounded-[18px] border border-[#0071E3]/15 bg-gradient-to-b from-[#F5FAFF] via-[#EEF6FF] to-[#E6F2FF] px-6 py-6 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
-                <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                  <Rocket className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-                  <span>
-                    {biliPick
-                      ? `B 站口碑 UP 主直达视频 · ${biliPick.bestVideo.author}`
-                      : "一键直达 B 站口碑 UP 主视频播放页"}
-                  </span>
-                  {biliPick?.bestVideo.isReputedCreator && (
-                    <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
-                      口碑 UP 主
-                    </span>
-                  )}
-                  {biliPick && (
-                    <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-semibold text-[#047857]">
-                      {biliPick.selectedBy === "gpt"
-                        ? `GPT 优选 (${biliPick.gptModel || "ChatGPT"})`
-                        : "口碑排序直链"}
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onLaunchDirectVideo(event)}
-                    className="hig-pill-primary inline-flex max-w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold"
-                  >
-                    <span className="truncate">
-                      {biliLoading
-                        ? "正在匹配 B 站口碑视频并准备直达..."
-                        : biliPick
-                        ? `直达播放：${biliPick.bestVideo.title}`
-                        : "立即匹配并直达 B 站视频播放页"}
-                    </span>
-                    <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={biliLoading}
-                    onClick={onRefreshBiliPick}
-                    title="重新让 GPT 从真实 B 站候选中优选视频"
-                    className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white/90 px-3.5 py-2.5 text-xs font-medium text-[#424245] shadow-2xs transition hover:bg-white disabled:opacity-50"
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${biliLoading ? "animate-spin" : ""}`}
-                      aria-hidden="true"
-                    />
-                    <span>换一个</span>
-                  </button>
-                  {biliPick?.smartEduVideo && (
-                    <a
-                      href={biliPick.smartEduVideo.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-xl bg-[#047857] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#065F46]"
-                      title={`${biliPick.smartEduVideo.materialTitle} · ${biliPick.smartEduVideo.title}`}
-                    >
-                      <span className="truncate">
-                        直达智慧教育平台播放：{biliPick.smartEduVideo.title}
-                      </span>
-                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-
-                {biliPick ? (
-                  <p className="mt-2.5 text-[11px] leading-relaxed text-[#424245]">
-                    <strong>UP 主：{biliPick.bestVideo.author}</strong>
-                    {biliPick.bestVideo.duration ? ` · 时长 ${biliPick.bestVideo.duration}` : ""}
-                    {biliPick.bestVideo.play > 0
-                      ? ` · 播放 ${biliPick.bestVideo.play.toLocaleString()}`
-                      : ""}
-                    {" — "}
-                    {biliPick.reason}
-                  </p>
-                ) : (
-                  <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-[#424245]">
-                    <ShieldCheck
-                      className="h-3.5 w-3.5 text-[#047857]"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      真实 B 站视频直链（优先召回一数、黄夫人、一化儿、李永乐等高口碑 UP 主，点击直接跳转播放页）
-                    </span>
-                  </p>
-                )}
-
-                {biliPick && biliPick.alternatives.length > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 border-t border-[#D6E8FF] pt-3">
-                    <span className="text-[11px] text-[#6E6E73]">更多口碑直达：</span>
-                    {biliPick.alternatives.map((alt) => (
-                      <a
-                        key={alt.bvid}
-                        href={alt.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hig-hairline inline-flex max-w-[240px] items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D1D1F] transition hover:border-[#0071E3] hover:text-[#0071E3]"
-                        title={`${alt.author} · ${alt.title}`}
-                      >
-                        <span className="truncate">
-                          {alt.author}: {alt.title}
-                        </span>
-                        <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              primaryResource && (
-                <div className="rounded-2xl border border-[#CFE3FF] bg-gradient-to-b from-[#F4F9FF] to-[#EBF4FF] px-5 py-5 text-center">
-                  <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
-                    <Rocket className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-                    <span>点击直达专属活动官方入口</span>
-                  </div>
-
-                  <div className="mt-3">
-                    <a
-                      href={primaryResource.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex max-w-full items-center justify-center gap-2 rounded-xl bg-[#0071E3] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0062C4]"
-                    >
-                      <span className="truncate">
-                        前往 {primaryResource.platform} · {primaryResource.title}
-                      </span>
-                      <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </a>
-                  </div>
-
-                  <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-[#424245]">
-                    <ShieldCheck
-                      className="h-3.5 w-3.5 text-[#4F46E5]"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      官方活动既定入口（特殊活动独立直达，不混入普通学科检索）
-                    </span>
-                  </p>
-                </div>
-              )
-            )}
-
-            {/* Caveats Banner */}
+            {/* Caveats Banner (compact full-width notice if offline fallback) */}
             {pack.caveats && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs leading-relaxed text-[#92400E]">
+              <div className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-xs leading-relaxed text-[#92400E]">
                 <AlertTriangle
                   className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]"
                   aria-hidden="true"
@@ -414,342 +371,422 @@ export function LearningPackPanel({
               </div>
             )}
 
-            {/* Focus Timer & Gentle Silent Tab-Switch Counter */}
-            <div className="hig-hairline flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F5F5F7]/75 px-4 py-3.5">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Timer
-                    className={`h-4 w-4 ${
-                      isTimerRunning ? "text-[#0071E3]" : "text-[#6E6E73]"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="text-xs font-semibold text-[#1D1D1F]">
-                    学习专注计时
-                  </span>
-                  <span className="font-mono text-sm font-bold tabular-nums text-[#1D1D1F]">
-                    {formatHhMmSs(focusRecord.focusSec)}
-                  </span>
-                  {isTimerRunning && (
-                    <span className="rounded-full bg-[#EBF4FF] px-2 py-0.5 text-[10px] font-semibold text-[#005BB5]">
-                      计时中
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-[11px] text-[#6E6E73]">
-                  切出 <strong className="text-[#1D1D1F]">{focusRecord.awayCount}</strong>{" "}
-                  次 (
-                  <span className="tabular-nums">
-                    {formatMmSs(focusRecord.awaySec)}
-                  </span>
-                  ) · 仅计时运行时静默记录，不弹警告框
-                </p>
-              </div>
+            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+              {/* LEFT COLUMN (7 cols): Video Launch Hub + Direct Resources + Archived Study Report */}
+              <div className="space-y-4 lg:col-span-7">
+                {/* Hero Primary Launch CTA: Direct Bilibili Video (GPT + Reputed Creator) */}
+                {!isSpecial ? (
+                  <div className="rounded-[18px] border border-[#0071E3]/15 bg-gradient-to-b from-[#F5FAFF] via-[#EEF6FF] to-[#E6F2FF] px-5 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                      <Rocket className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+                      <span>
+                        {biliPick
+                          ? `B 站口碑 UP 主直达视频 · ${biliPick.bestVideo.author}`
+                          : "一键直达 B 站口碑 UP 主视频播放页"}
+                      </span>
+                      {biliPick?.bestVideo.isReputedCreator && (
+                        <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
+                          口碑 UP 主
+                        </span>
+                      )}
+                      {biliPick && (
+                        <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-semibold text-[#047857]">
+                          {biliPick.selectedBy === "gpt"
+                            ? `GPT 优选 (${biliPick.gptModel || "ChatGPT"})`
+                            : "口碑排序直链"}
+                        </span>
+                      )}
+                    </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onToggleTimer}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition ${
-                    isTimerRunning
-                      ? "bg-[#1D1D1F] hover:bg-[#3A3A3C]"
-                      : "hig-pill-primary"
-                  }`}
-                >
-                  {isTimerRunning ? (
-                    <>
-                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>暂停计时</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                      <span>开始专注</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={onEnterZen}
-                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-[#1D1D1F] shadow-2xs transition hover:bg-[#F5F5F7]"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>沉浸空间</span>
-                </button>
-                {screenCaptureSupported && (
-                  <button
-                    type="button"
-                    onClick={onToggleScreenCapture}
-                    title="需本人手动同意浏览器屏幕共享弹窗，切屏时截取压缩缩略图供家长后台查看，浏览器顶部全程提示且随时可停"
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                      screenCaptureActive
-                        ? "border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
-                        : "hig-hairline bg-white text-[#515154] shadow-2xs hover:bg-[#F5F5F7]"
-                    }`}
-                  >
-                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{screenCaptureActive ? "监考截屏中" : "开启监考截屏"}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Core Concept Insights */}
-            <div className="hig-hairline rounded-2xl bg-[#FAFAFC] p-4.5">
-              <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                <Pin className="h-4 w-4 text-[#E11D48]" aria-hidden="true" />
-                <span>
-                  {isSpecial
-                    ? "活动要点与准备清单"
-                    : "Gemini 检索核心考点 (Core Concept Insights)"}
-                </span>
-              </h4>
-              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[#3A3A3C]">
-                {summaryLines.map((line, i) => (
-                  <li key={i} className="flex items-start gap-2.5">
-                    <span
-                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0071E3]"
-                      aria-hidden="true"
-                    />
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Direct Resources List */}
-            <div className="hig-card p-4.5">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                  <Link2 className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-                  <span>权威跳转资源 (点击直达学习)</span>
-                </h4>
-                <span className="text-[11px] text-[#86868B]">
-                  共 {pack.directResources.length} 项
-                </span>
-              </div>
-
-              <ul className="mt-3 divide-y divide-[#F2F2F7]">
-                {pack.directResources.map((rawRes, idx) => {
-                  // Upgrade SmartEdu and Bilibili search redirects to verified direct video playback URLs when resolved
-                  let res = rawRes;
-                  if (
-                    rawRes.platform.includes("智慧教育") &&
-                    biliPick?.smartEduVideo
-                  ) {
-                    res = {
-                      ...rawRes,
-                      title: `${biliPick.smartEduVideo.title}（${biliPick.smartEduVideo.materialTitle}）`,
-                      url: biliPick.smartEduVideo.url,
-                      sourceType: "grounded_verified",
-                      reason: "教育部国家中小学智慧教育平台官方同步微课，点击直接进入视频播放页。",
-                    };
-                  } else if (
-                    rawRes.platform === "Bilibili" &&
-                    rawRes.sourceType === "search_redirect" &&
-                    biliPick?.bestVideo
-                  ) {
-                    res = {
-                      ...rawRes,
-                      title: `${biliPick.bestVideo.author}：${biliPick.bestVideo.title}`,
-                      url: biliPick.bestVideo.url,
-                      sourceType: "grounded_verified",
-                      reason: biliPick.reason,
-                    };
-                  }
-                  return (
-                    <li
-                      key={`${res.url}-${idx}`}
-                      className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold text-[#1D1D1F]">
-                            [{res.platform}]
+                    <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          ensureTimerStarted();
+                          onLaunchDirectVideo(event);
+                        }}
+                        className="hig-pill-primary inline-flex max-w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold"
+                      >
+                        <span className="truncate">
+                          {biliLoading
+                            ? "正在匹配 B 站口碑视频并准备直达..."
+                            : biliPick
+                            ? `直达播放：${biliPick.bestVideo.title}`
+                            : "立即匹配并直达 B 站视频播放页"}
+                        </span>
+                        <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={biliLoading}
+                        onClick={onRefreshBiliPick}
+                        title="重新让 GPT 从真实 B 站候选中优选视频"
+                        className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white/90 px-3.5 py-2.5 text-xs font-medium text-[#424245] shadow-2xs transition hover:bg-white disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${biliLoading ? "animate-spin" : ""}`}
+                          aria-hidden="true"
+                        />
+                        <span>换一个</span>
+                      </button>
+                      {biliPick?.smartEduVideo && (
+                        <a
+                          href={biliPick.smartEduVideo.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={ensureTimerStarted}
+                          className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full bg-[#047857] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#065F46]"
+                          title={`${biliPick.smartEduVideo.materialTitle} · ${biliPick.smartEduVideo.title}`}
+                        >
+                          <span className="truncate">
+                            直达智慧教育平台播放：{biliPick.smartEduVideo.title}
                           </span>
-                          <span className="text-xs text-[#1D1D1F]">
-                            {res.title}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                              res.sourceType === "grounded_verified"
-                                ? "bg-[#ECFDF5] text-[#047857]"
-                                : "bg-[#F0F7FF] text-[#005BB5]"
-                            }`}
+                          <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+
+                    {biliPick ? (
+                      <p className="mt-2.5 text-[11px] leading-relaxed text-[#424245]">
+                        <strong>UP 主：{biliPick.bestVideo.author}</strong>
+                        {biliPick.bestVideo.duration ? ` · 时长 ${biliPick.bestVideo.duration}` : ""}
+                        {biliPick.bestVideo.play > 0
+                          ? ` · 播放 ${biliPick.bestVideo.play.toLocaleString()}`
+                          : ""}
+                        {" — "}
+                        {biliPick.reason}
+                      </p>
+                    ) : (
+                      <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-[#424245]">
+                        <ShieldCheck
+                          className="h-3.5 w-3.5 shrink-0 text-[#047857]"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          真实 B 站视频直链（点击跳转时顶部专注计时器会自动开始记录）
+                        </span>
+                      </p>
+                    )}
+
+                    {biliPick && biliPick.alternatives.length > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#D6E8FF] pt-3">
+                        <span className="text-[11px] text-[#6E6E73]">更多口碑直达：</span>
+                        {biliPick.alternatives.map((alt) => (
+                          <a
+                            key={alt.bvid}
+                            href={alt.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={ensureTimerStarted}
+                            className="hig-hairline inline-flex max-w-[230px] items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D1D1F] transition hover:border-[#0071E3] hover:text-[#0071E3]"
+                            title={`${alt.author} · ${alt.title}`}
                           >
-                            {res.sourceType === "grounded_verified"
-                              ? "视频直达播放"
-                              : "站内精准检索"}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-[#6E6E73]">
-                          {res.reason}
-                        </p>
+                            <span className="truncate">
+                              {alt.author}: {alt.title}
+                            </span>
+                            <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  primaryResource && (
+                    <div className="rounded-2xl border border-[#CFE3FF] bg-gradient-to-b from-[#F4F9FF] to-[#EBF4FF] px-5 py-5">
+                      <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
+                        <Rocket className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+                        <span>点击直达专属活动官方入口</span>
                       </div>
 
-                      <a
-                        href={res.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex shrink-0 items-center justify-center gap-1 rounded-full bg-[#0071E3] px-3.5 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-[#0077ED]"
-                      >
-                        <span>
-                          {res.sourceType === "grounded_verified"
-                            ? "直达播放"
-                            : "点击直达"}
-                        </span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            {/* Practice Checklist */}
-            <div className="hig-card p-4.5">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                  <CheckCircle2
-                    className="h-4 w-4 text-[#16A34A]"
-                    aria-hidden="true"
-                  />
-                  <span>本节自测打卡任务 (Checklist)</span>
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => onToggleComplete(event.id)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                    event.completed
-                      ? "bg-[#ECFDF5] text-[#047857]"
-                      : "bg-[#F5F5F7] text-[#424245] hover:bg-[#E5E5EA]"
-                  }`}
-                >
-                  {event.completed ? "✓ 本节已完成打卡" : "标记本节已完成"}
-                </button>
-              </div>
-
-              <ul className="mt-3 space-y-1.5">
-                {pack.practiceChecklist.map((item, idx) => {
-                  const checked = Boolean(checkedItems[idx]);
-                  return (
-                    <li key={idx}>
-                      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl px-2.5 py-2 text-xs transition hover:bg-[#F5F5F7]">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => onToggleChecklistItem(idx)}
-                          className="mt-0.5 h-4 w-4 rounded border-[#C7C7CC] text-[#0071E3] focus:ring-[#0071E3]"
-                        />
-                        <span
-                          className={
-                            checked
-                              ? "text-[#86868B] line-through"
-                              : "text-[#1D1D1F]"
-                          }
+                      <div className="mt-3">
+                        <a
+                          href={primaryResource.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={ensureTimerStarted}
+                          className="inline-flex max-w-full items-center justify-center gap-2 rounded-full bg-[#0071E3] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0062C4]"
                         >
-                          {item}
+                          <span className="truncate">
+                            前往 {primaryResource.platform} · {primaryResource.title}
+                          </span>
+                          <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        </a>
+                      </div>
+
+                      <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-[#424245]">
+                        <ShieldCheck
+                          className="h-3.5 w-3.5 text-[#4F46E5]"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          官方活动既定入口（点击跳转自动开启顶部专注计时）
                         </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+                      </p>
+                    </div>
+                  )
+                )}
 
-            {/* Grounding Queries Trace (if live) */}
-            {pack.searchQueries && pack.searchQueries.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#6E6E73]">
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                <span>本次 Google Search 检索词：</span>
-                {pack.searchQueries.map((q, i) => (
-                  <span
-                    key={i}
-                    className="rounded-full bg-[#F2F2F7] px-2.5 py-0.5 text-[#424245]"
-                  >
-                    {q}
-                  </span>
-                ))}
-              </div>
-            )}
+                {/* Direct Resources List */}
+                <div className="hig-card p-4.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                      <Link2 className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+                      <span>权威跳转资源 (点击直达学习 · 自动计时)</span>
+                    </h4>
+                    <span className="text-[11px] text-[#86868B]">
+                      共 {pack.directResources.length} 项
+                    </span>
+                  </div>
 
-            {/* Compact Entry Card to Dedicated AI Workspace (All AI Features Moved Out of Home) */}
-            <div className="hig-card flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#F5FAFF] via-white to-[#F5FAFF] p-4.5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#0A84FF] to-[#0071E3] text-white shadow-xs">
-                  <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  <ul className="mt-3 divide-y divide-[#F2F2F7]">
+                    {pack.directResources.map((rawRes, idx) => {
+                      let res = rawRes;
+                      if (
+                        rawRes.platform.includes("智慧教育") &&
+                        biliPick?.smartEduVideo
+                      ) {
+                        res = {
+                          ...rawRes,
+                          title: `${biliPick.smartEduVideo.title}（${biliPick.smartEduVideo.materialTitle}）`,
+                          url: biliPick.smartEduVideo.url,
+                          sourceType: "grounded_verified",
+                          reason: "教育部国家中小学智慧教育平台官方同步微课，点击直接进入视频播放页。",
+                        };
+                      } else if (
+                        rawRes.platform === "Bilibili" &&
+                        rawRes.sourceType === "search_redirect" &&
+                        biliPick?.bestVideo
+                      ) {
+                        res = {
+                          ...rawRes,
+                          title: `${biliPick.bestVideo.author}：${biliPick.bestVideo.title}`,
+                          url: biliPick.bestVideo.url,
+                          sourceType: "grounded_verified",
+                          reason: biliPick.reason,
+                        };
+                      }
+                      return (
+                        <li
+                          key={`${res.url}-${idx}`}
+                          className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[#1D1D1F]">
+                                [{res.platform}]
+                              </span>
+                              <span className="text-xs text-[#1D1D1F]">
+                                {res.title}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                  res.sourceType === "grounded_verified"
+                                    ? "bg-[#ECFDF5] text-[#047857]"
+                                    : "bg-[#F0F7FF] text-[#005BB5]"
+                                }`}
+                              >
+                                {res.sourceType === "grounded_verified"
+                                  ? "视频直达播放"
+                                  : "站内精准检索"}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-[#6E6E73]">
+                              {res.reason}
+                            </p>
+                          </div>
+
+                          <a
+                            href={res.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={ensureTimerStarted}
+                            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-full bg-[#0071E3] px-3.5 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-[#0077ED]"
+                          >
+                            <span>
+                              {res.sourceType === "grounded_verified"
+                                ? "直达播放"
+                                : "点击直达"}
+                            </span>
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
-                <div>
-                  <h4 className="text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                    本节专属 AI 专区
+
+                {/* Saved End-of-Lesson AI Study Report Document (Attached Inside Completed Course) */}
+                {savedReport && (
+                  <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5]/60 p-4.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-[#047857]" aria-hidden="true" />
+                        <div>
+                          <h4 className="text-sm font-semibold text-[#065F46]">
+                            📄 {savedReport.title}
+                          </h4>
+                          <p className="text-[11px] text-[#047857]">
+                            已结课归档文档 · {savedReport.modelUsed} ·{" "}
+                            {formatTimeShort(savedReport.generatedAt)}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenAiWorkspace("notes")}
+                        className="rounded-full bg-[#047857] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#065F46]"
+                      >
+                        打开完整学习报告文档
+                      </button>
+                    </div>
+                    <p className="mt-2.5 line-clamp-3 whitespace-pre-wrap text-xs leading-relaxed text-[#065F46]/90">
+                      {savedReport.markdown}
+                    </p>
+                  </div>
+                )}
+
+                {/* Grounding Queries Trace (if live) */}
+                {pack.searchQueries && pack.searchQueries.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#6E6E73]">
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    <span>本次 Google Search 检索词：</span>
+                    {pack.searchQueries.map((q, i) => (
+                      <span
+                        key={i}
+                        className="rounded-full bg-[#F2F2F7] px-2.5 py-0.5 text-[#424245]"
+                      >
+                        {q}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* RIGHT COLUMN (5 cols): Core Concept Insights + Practice Checklist + AI Workspace Entry */}
+              <div className="space-y-4 lg:col-span-5">
+                {/* Core Concept Insights */}
+                <div className="hig-hairline rounded-2xl bg-[#FAFAFC] p-4.5">
+                  <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                    <Pin className="h-4 w-4 text-[#E11D48]" aria-hidden="true" />
+                    <span>
+                      {isSpecial
+                        ? "活动要点与准备清单"
+                        : "Gemini 检索核心考点 (Core Concept Insights)"}
+                    </span>
                   </h4>
-                  <p className="mt-0.5 text-[11px] text-[#6E6E73]">
-                    AI 端口连接 · 讲课答疑 · 针对性出题（拍照解锁解析）· 笔记截图与结课报告
-                  </p>
+                  <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[#3A3A3C]">
+                    {summaryLines.map((line, i) => (
+                      <li key={i} className="flex items-start gap-2.5">
+                        <span
+                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0071E3]"
+                          aria-hidden="true"
+                        />
+                        <span>{line}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenAiWorkspace("tutor")}
-                  className="hig-pill-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
-                >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>进入 AI 专区</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAiWorkspace("quiz")}
-                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
-                >
-                  <span>针对性出题</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAiWorkspace("notes")}
-                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#0071E3] transition hover:bg-[#F0F7FF]"
-                >
-                  <span>错题 & 结课报告</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAiWorkspace("connect")}
-                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#515154] transition hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
-                >
-                  <span>AI 连接中心</span>
-                </button>
-              </div>
-            </div>
 
-            {/* Saved End-of-Lesson AI Study Report Document (Attached Inside Completed Course) */}
-            {savedReport && (
-              <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5]/60 p-4.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-[#047857]" aria-hidden="true" />
+                {/* Practice Checklist */}
+                <div className="hig-card p-4.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                      <CheckCircle2
+                        className="h-4 w-4 text-[#16A34A]"
+                        aria-hidden="true"
+                      />
+                      <span>本节自测打卡任务</span>
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => onToggleComplete(event.id)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                        event.completed
+                          ? "bg-[#ECFDF5] text-[#047857]"
+                          : "bg-[#F5F5F7] text-[#424245] hover:bg-[#E5E5EA]"
+                      }`}
+                    >
+                      {event.completed ? "✓ 本节已完成打卡" : "标记本节已完成"}
+                    </button>
+                  </div>
+
+                  <ul className="mt-3 space-y-1.5">
+                    {pack.practiceChecklist.map((item, idx) => {
+                      const checked = Boolean(checkedItems[idx]);
+                      return (
+                        <li key={idx}>
+                          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl px-2.5 py-2 text-xs transition hover:bg-[#F5F5F7]">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => onToggleChecklistItem(idx)}
+                              className="mt-0.5 h-4 w-4 rounded border-[#C7C7CC] text-[#0071E3] focus:ring-[#0071E3]"
+                            />
+                            <span
+                              className={
+                                checked
+                                  ? "text-[#86868B] line-through"
+                                  : "text-[#1D1D1F]"
+                              }
+                            >
+                              {item}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+
+                {/* Compact Entry Card to Dedicated AI Workspace */}
+                <div className="hig-card space-y-3 bg-gradient-to-br from-[#F5FAFF] via-white to-[#F5FAFF] p-4.5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#0A84FF] to-[#0071E3] text-white shadow-xs">
+                      <Sparkles className="h-5 w-5" aria-hidden="true" />
+                    </div>
                     <div>
-                      <h4 className="text-sm font-semibold text-[#065F46]">
-                        📄 {savedReport.title}
+                      <h4 className="text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                        本节专属 AI 智学空间
                       </h4>
-                      <p className="text-[11px] text-[#047857]">
-                        已结课归档文档 · {savedReport.modelUsed} ·{" "}
-                        {formatTimeShort(savedReport.generatedAt)}
+                      <p className="mt-0.5 text-[11px] text-[#6E6E73]">
+                        AI 讲课 · 结课报告 · 针对性出题 · 错题解析 · 连接中心
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenAiWorkspace("notes")}
-                    className="rounded-full bg-[#047857] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#065F46]"
-                  >
-                    打开完整学习报告文档
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenAiWorkspace("tutor")}
+                      className="hig-pill-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>进入 AI 讲课</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenAiWorkspace("quiz")}
+                      className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
+                    >
+                      <span>针对性出题</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenAiWorkspace("notes")}
+                      className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-medium text-[#0071E3] transition hover:bg-[#F0F7FF]"
+                    >
+                      <span>错题 & 报告</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenAiWorkspace("connect")}
+                      className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-medium text-[#515154] transition hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                    >
+                      <span>连接中心</span>
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-2.5 line-clamp-3 whitespace-pre-wrap text-xs leading-relaxed text-[#065F46]/90">
-                  {savedReport.markdown}
-                </p>
               </div>
-            )}
+            </div>
           </>
         )}
       </div>
