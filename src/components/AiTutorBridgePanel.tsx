@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Bot,
-  Check,
-  Copy,
   ExternalLink,
   KeyRound,
   Link2,
@@ -16,7 +14,6 @@ import {
 } from "lucide-react";
 import type { GeminiLearningPack, StudyEvent } from "../types/study.js";
 import {
-  buildChatGptLaunchUrl,
   buildCourseTutorPrompt,
   TUTOR_STYLES,
   type TutorStyle,
@@ -71,7 +68,6 @@ export function AiTutorBridgePanel({
   onDisconnectGpt,
 }: AiTutorBridgePanelProps) {
   const [style, setStyle] = useState<TutorStyle>("feynman");
-  const [copied, setCopied] = useState(false);
   const [chatByEvent, setChatByEvent] = useState<Record<string, ChatMessage[]>>({});
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -225,16 +221,6 @@ export function AiTutorBridgePanel({
     }
   };
 
-  const handleCopyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(tutorPrompt);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore
-    }
-  };
-
   const sendMessageToGpt = async (userContent: string) => {
     const trimmed = userContent.trim();
     if (!trimmed || sending) return;
@@ -304,27 +290,24 @@ export function AiTutorBridgePanel({
 
   return (
     <div className="space-y-4">
-      {/* Section 1: Course AI Tutor Prompt Builder */}
-      <div className="hig-hairline rounded-2xl bg-[#FAFAFC] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
-            <Sparkles className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-            <span>本节 AI 讲课提示词 (AI Tutor Prompt)</span>
-          </h4>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="讲课风格">
+      {/* Section 1: Direct In-App AI Tutor Quick Start (No external jump, prompt managed internally) */}
+      <div className="hig-card flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+          <span className="text-sm font-semibold text-[#1D1D1F]">
+            站内 AI 导师模式
+          </span>
+          <div className="hig-segmented" role="group" aria-label="讲课风格">
             {TUTOR_STYLES.map((item) => {
               const active = style === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  aria-selected={active}
                   onClick={() => setStyle(item.id)}
                   title={item.hint}
-                  className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
-                    active
-                      ? "bg-[#1D1D1F] text-white"
-                      : "hig-hairline bg-white text-[#515154] hover:bg-[#EFEFF4]"
-                  }`}
+                  className="hig-segmented-item"
                 >
                   {item.label}
                 </button>
@@ -333,49 +316,15 @@ export function AiTutorBridgePanel({
           </div>
         </div>
 
-        <pre className="hig-hairline mt-3 max-h-44 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-3.5 font-sans text-xs leading-relaxed text-[#3A3A3C]">
-          {tutorPrompt}
-        </pre>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void sendMessageToGpt(tutorPrompt)}
-            disabled={sending}
-            className="hig-touch-target inline-flex items-center gap-1.5 rounded-xl bg-[#0071E3] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0062C4] disabled:opacity-50"
-          >
-            <Bot className="h-4 w-4" aria-hidden="true" />
-            <span>用此提示词让站内 GPT 开讲</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleCopyPrompt()}
-            className="hig-hairline hig-touch-target inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F2F2F7]"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
-                <span>已复制提示词</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>复制提示词</span>
-              </>
-            )}
-          </button>
-
-          <a
-            href={buildChatGptLaunchUrl(tutorPrompt)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hig-hairline hig-touch-target inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F2F2F7]"
-          >
-            <span>带提示词跳转 ChatGPT Web</span>
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        </div>
+        <button
+          type="button"
+          onClick={() => void sendMessageToGpt(tutorPrompt)}
+          disabled={sending}
+          className="hig-pill-primary inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold disabled:opacity-50"
+        >
+          <Bot className="h-4 w-4" aria-hidden="true" />
+          <span>{sending ? "AI 正在开讲..." : "开始站内 AI 讲课"}</span>
+        </button>
       </div>
 
       {/* Section 2: Official Sign in with ChatGPT + Fallback GPT Bridge */}
