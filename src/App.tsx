@@ -1501,75 +1501,80 @@ export function App() {
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
           onFocus={handleSidebarMouseEnter}
-          className={`apple-sidebar-shell w-full shrink-0 lg:sticky lg:top-[76px] lg:z-10 ${
+          className={`apple-sidebar-shell relative w-full shrink-0 lg:sticky lg:top-[76px] lg:z-10 lg:overflow-hidden ${
             sidebarExpanded ? "lg:w-[420px]" : "lg:w-[76px]"
           }`}
         >
-          {/* Desktop Collapsed Slim Rail (visible on lg+ when collapsed) */}
-          {!sidebarExpanded && (
-            <div
-              onClick={() => setSidebarHovered(true)}
-              title="鼠标移入或点击自动展开今日日历"
-              className="hig-glass hig-hairline hidden cursor-pointer flex-col items-center gap-3 rounded-[20px] py-4 shadow-[0_8px_28px_-10px_rgba(0,0,0,0.1)] transition hover:border-[#0071E3]/40 hover:shadow-[0_12px_32px_-10px_rgba(0,113,227,0.18)] lg:flex"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#0A84FF]/15 to-[#0071E3]/10 text-[#0071E3]">
-                <Calendar className="h-5 w-5" aria-hidden="true" />
+          {/* Desktop Collapsed Slim Rail (always mounted on lg+, GPU cross-fades out when expanded) */}
+          <div
+            onClick={() => setSidebarHovered(true)}
+            aria-hidden={sidebarExpanded}
+            title="鼠标移入或点击自动展开今日日历"
+            className={`apple-sidebar-rail hig-glass hig-hairline hidden cursor-pointer flex-col items-center gap-3 rounded-[20px] py-4 shadow-[0_8px_28px_-10px_rgba(0,0,0,0.1)] hover:border-[#0071E3]/40 hover:shadow-[0_12px_32px_-10px_rgba(0,113,227,0.18)] lg:absolute lg:top-0 lg:left-0 lg:z-10 lg:flex lg:w-[76px] ${
+              sidebarExpanded
+                ? "pointer-events-none opacity-0 scale-95"
+                : "pointer-events-auto opacity-100 scale-100"
+            }`}
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#0A84FF]/15 to-[#0071E3]/10 text-[#0071E3]">
+              <Calendar className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="text-center leading-tight">
+              <div className="text-[11px] font-bold tabular-nums text-[#1D1D1F]">
+                {selectedDate.slice(5)}
               </div>
-              <div className="text-center leading-tight">
-                <div className="text-[11px] font-bold tabular-nums text-[#1D1D1F]">
-                  {selectedDate.slice(5)}
-                </div>
-                <div className="mt-0.5 text-[10px] font-medium text-[#0071E3]">
-                  {completedTodayCount}/{actionableDayEvents.length}
-                </div>
-              </div>
-
-              <div className="hig-hairline-t w-8" />
-
-              {/* Compact vertical dots for today's study courses */}
-              <div className="hig-scroll flex max-h-[52vh] flex-col items-center gap-2 overflow-y-auto px-1 py-0.5">
-                {actionableDayEvents.map((ev) => {
-                  const vis = getEventVisual(ev);
-                  const active = ev.id === selectedEventId;
-                  return (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedEventId(ev.id);
-                      }}
-                      title={`${ev.startTime} ${ev.title}${ev.completed ? "（已打卡）" : ""}`}
-                      className={`relative flex h-9 w-9 items-center justify-center rounded-xl text-sm transition ${
-                        active
-                          ? "bg-[#0071E3] text-white shadow-xs ring-2 ring-[#0071E3]/25"
-                          : ev.completed
-                          ? "bg-[#ECFDF5] text-[#047857]"
-                          : "bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E5E5EA]"
-                      }`}
-                    >
-                      <span aria-hidden="true">{vis.emoji}</span>
-                      {ev.completed && (
-                        <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#10B981]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-1 flex flex-col items-center gap-1 text-[10px] font-medium text-[#6E6E73]">
-                <ChevronRight className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-                <span className="tracking-tight">日历</span>
+              <div className="mt-0.5 text-[10px] font-medium text-[#0071E3]">
+                {completedTodayCount}/{actionableDayEvents.length}
               </div>
             </div>
-          )}
 
-          {/* Full Calendar Timeline (always visible on mobile; auto-expanded on desktop hover/pin) */}
+            <div className="hig-hairline-t w-8" />
+
+            {/* Compact vertical dots for today's study courses */}
+            <div className="hig-scroll flex max-h-[52vh] flex-col items-center gap-2 overflow-y-auto px-1 py-0.5">
+              {actionableDayEvents.map((ev) => {
+                const vis = getEventVisual(ev);
+                const active = ev.id === selectedEventId;
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    tabIndex={sidebarExpanded ? -1 : 0}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEventId(ev.id);
+                    }}
+                    title={`${ev.startTime} ${ev.title}${ev.completed ? "（已打卡）" : ""}`}
+                    className={`relative flex h-9 w-9 items-center justify-center rounded-xl text-sm transition ${
+                      active
+                        ? "bg-[#0071E3] text-white shadow-xs ring-2 ring-[#0071E3]/25"
+                        : ev.completed
+                        ? "bg-[#ECFDF5] text-[#047857]"
+                        : "bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E5E5EA]"
+                    }`}
+                  >
+                    <span aria-hidden="true">{vis.emoji}</span>
+                    {ev.completed && (
+                      <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#10B981]" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-1 flex flex-col items-center gap-1 text-[10px] font-medium text-[#6E6E73]">
+              <ChevronRight className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+              <span className="tracking-tight">日历</span>
+            </div>
+          </div>
+
+          {/* Full Calendar Timeline: fixed 420px inner width on desktop prevents text/card reflow during width transition */}
           <div
-            className={`apple-sidebar-content ${
+            aria-hidden={!sidebarExpanded}
+            className={`apple-sidebar-content w-full lg:w-[420px] ${
               sidebarExpanded
-                ? "block opacity-100 translate-x-0"
-                : "block lg:hidden lg:opacity-0 lg:-translate-x-2"
+                ? "pointer-events-auto opacity-100 translate-x-0"
+                : "lg:pointer-events-none lg:opacity-0 lg:-translate-x-3"
             }`}
           >
             <ScheduleTimeline
@@ -1594,7 +1599,7 @@ export function App() {
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1 transition-all duration-350">
+        <div className="min-w-0 flex-1">
           <LearningPackPanel
           event={selectedEvent}
           pack={activePack}
