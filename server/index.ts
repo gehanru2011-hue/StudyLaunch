@@ -22,7 +22,7 @@ import {
   listChatGptPlanModels,
 } from "./chatgptPlanService.js";
 import { pickBestBilibiliVideo } from "./bilibiliService.js";
-import { generateTargetedQuiz } from "./aiQuizService.js";
+import { generateLessonReport, generateTargetedQuiz } from "./aiQuizService.js";
 import {
   adminResetAllProgress,
   adminToggleEventProgress,
@@ -531,9 +531,70 @@ app.post("/api/ai/generate-quiz", async (req, res) => {
     });
     res.json({ ok: true, quiz: result });
   } catch (err) {
-    res.status(500).json({
+    res.status(400).json({
       ok: false,
       error: err instanceof Error ? err.message : "生成针对性题目失败",
+    });
+  }
+});
+
+app.post("/api/ai/lesson-report", async (req, res) => {
+  const {
+    courseTitle,
+    subject,
+    description,
+    topicSummary,
+    checklistCompleted,
+    checklistPending,
+    notes,
+    provider,
+    apiKey,
+    baseUrl,
+    model,
+  } = (req.body || {}) as {
+    courseTitle?: string;
+    subject?: string;
+    description?: string;
+    topicSummary?: string;
+    checklistCompleted?: string[];
+    checklistPending?: string[];
+    notes?: Array<{
+      id: string;
+      kind: "note" | "doubt";
+      text: string;
+      imageDataUrl?: string;
+      createdAt: string;
+    }>;
+    provider?: string;
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  };
+
+  if (!courseTitle?.trim()) {
+    res.status(400).json({ ok: false, error: "缺少课程标题，无法生成结课报告。" });
+    return;
+  }
+
+  try {
+    const report = await generateLessonReport({
+      courseTitle: courseTitle.trim(),
+      subject: subject?.trim() || "综合",
+      description,
+      topicSummary,
+      checklistCompleted: Array.isArray(checklistCompleted) ? checklistCompleted : [],
+      checklistPending: Array.isArray(checklistPending) ? checklistPending : [],
+      notes: Array.isArray(notes) ? notes : [],
+      provider,
+      apiKey,
+      baseUrl,
+      model,
+    });
+    res.json({ ok: true, report });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "生成结课学习报告失败",
     });
   }
 });

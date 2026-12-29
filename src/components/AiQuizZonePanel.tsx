@@ -35,6 +35,7 @@ interface AiQuizZonePanelProps {
   event: StudyEvent;
   pack: GeminiLearningPack | null;
   gptConfig: GptBridgeConfig;
+  onGoConnectAi?: () => void;
 }
 
 const DIFFICULTIES: Array<"基础巩固" | "同步提升" | "压轴冲刺"> = [
@@ -92,6 +93,7 @@ export function AiQuizZonePanel({
   event,
   pack,
   gptConfig,
+  onGoConnectAi,
 }: AiQuizZonePanelProps) {
   const [difficulty, setDifficulty] = useState<"基础巩固" | "同步提升" | "压轴冲刺">(
     "同步提升"
@@ -280,9 +282,18 @@ export function AiQuizZonePanel({
       {error && (
         <div
           role="alert"
-          className="mt-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]"
         >
-          {error}
+          <span>{error}</span>
+          {onGoConnectAi && error.includes("AI 端口") && (
+            <button
+              type="button"
+              onClick={onGoConnectAi}
+              className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-[#0077ED]"
+            >
+              前往连接 AI 端口
+            </button>
+          )}
         </div>
       )}
 

@@ -6,6 +6,7 @@ import {
   Camera,
   CheckCircle2,
   ExternalLink,
+  FileText,
   Link2,
   Maximize2,
   Pause,
@@ -25,11 +26,10 @@ import type {
 } from "../types/study.js";
 import { getEventVisual } from "../utils/subjectMeta.js";
 import { formatHhMmSs, formatMmSs } from "../hooks/useStudyFocusTimer.js";
-import {
-  AiTutorBridgePanel,
-  type GptBridgeConfig,
-} from "./AiTutorBridgePanel.js";
-import { AiQuizZonePanel } from "./AiQuizZonePanel.js";
+import type {
+  AiWorkspaceTab,
+  StoredLessonReport,
+} from "./AiWorkspaceModal.js";
 
 interface LearningPackPanelProps {
   event: StudyEvent | null;
@@ -46,10 +46,8 @@ interface LearningPackPanelProps {
   loading: boolean;
   error: string | null;
   checkedItems: boolean[];
-  gptConfig: GptBridgeConfig;
-  hasServerOpenAiKey: boolean;
-  onStartOpenRouterOAuth: () => Promise<void>;
-  onDisconnectGpt: () => void;
+  savedReport: StoredLessonReport | null;
+  onOpenAiWorkspace: (tab?: AiWorkspaceTab) => void;
   onLaunchDirectVideo: (event: StudyEvent) => void;
   onRefreshBiliPick: () => void;
   onToggleChecklistItem: (index: number) => void;
@@ -89,10 +87,8 @@ export function LearningPackPanel({
   loading,
   error,
   checkedItems,
-  gptConfig,
-  hasServerOpenAiKey,
-  onStartOpenRouterOAuth,
-  onDisconnectGpt,
+  savedReport,
+  onOpenAiWorkspace,
   onLaunchDirectVideo,
   onRefreshBiliPick,
   onToggleChecklistItem,
@@ -677,24 +673,76 @@ export function LearningPackPanel({
               </div>
             )}
 
-            {/* AI Tutor Prompt & In-App GPT Bridge */}
-            <AiTutorBridgePanel
-              event={event}
-              pack={pack}
-              checkedItems={checkedItems}
-              gptConfig={gptConfig}
-              hasServerOpenAiKey={hasServerOpenAiKey}
-              onStartOpenRouterOAuth={onStartOpenRouterOAuth}
-              onOpenSettings={onOpenSettings}
-              onDisconnectGpt={onDisconnectGpt}
-            />
+            {/* Compact Entry Card to Dedicated AI Workspace (All AI Features Moved Out of Home) */}
+            <div className="hig-card flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#F5FAFF] via-white to-[#F5FAFF] p-4.5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#0A84FF] to-[#0071E3] text-white shadow-xs">
+                  <Sparkles className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                    本节专属 AI 专区
+                  </h4>
+                  <p className="mt-0.5 text-[11px] text-[#6E6E73]">
+                    AI 端口连接 · 讲课答疑 · 针对性出题（拍照解锁解析）· 笔记截图与结课报告
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenAiWorkspace("tutor")}
+                  className="hig-pill-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>进入 AI 专区</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAiWorkspace("quiz")}
+                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
+                >
+                  <span>针对性出题</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAiWorkspace("notes")}
+                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#0071E3] transition hover:bg-[#F0F7FF]"
+                >
+                  <span>笔记 & 结课报告</span>
+                </button>
+              </div>
+            </div>
 
-            {/* AI Targeted Quiz Zone (Photo Upload to Unlock Answers → Parent Portal) */}
-            <AiQuizZonePanel
-              event={event}
-              pack={pack}
-              gptConfig={gptConfig}
-            />
+            {/* Saved End-of-Lesson AI Study Report Document (Attached Inside Completed Course) */}
+            {savedReport && (
+              <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5]/60 p-4.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-[#047857]" aria-hidden="true" />
+                    <div>
+                      <h4 className="text-sm font-semibold text-[#065F46]">
+                        📄 {savedReport.title}
+                      </h4>
+                      <p className="text-[11px] text-[#047857]">
+                        已结课归档文档 · {savedReport.modelUsed} ·{" "}
+                        {formatTimeShort(savedReport.generatedAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAiWorkspace("notes")}
+                    className="rounded-full bg-[#047857] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#065F46]"
+                  >
+                    打开完整学习报告文档
+                  </button>
+                </div>
+                <p className="mt-2.5 line-clamp-3 whitespace-pre-wrap text-xs leading-relaxed text-[#065F46]/90">
+                  {savedReport.markdown}
+                </p>
+              </div>
+            )}
           </>
         )}
       </div>

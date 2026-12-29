@@ -19,6 +19,11 @@ import { ParentDashboard } from "./components/ParentDashboard.js";
 import { ZenFocusOverlay } from "./components/ZenFocusOverlay.js";
 import { DigestReviewPanel } from "./components/DigestReviewPanel.js";
 import { AiScheduleBuilderModal } from "./components/AiScheduleBuilderModal.js";
+import {
+  AiWorkspaceModal,
+  type AiWorkspaceTab,
+  type StoredLessonReport,
+} from "./components/AiWorkspaceModal.js";
 import { useStudyFocusTimer } from "./hooks/useStudyFocusTimer.js";
 import type { GptBridgeConfig } from "./components/AiTutorBridgePanel.js";
 import { parseIcsContent } from "./utils/icsParser.js";
@@ -234,6 +239,31 @@ export function App() {
   // Apple-style hover auto-expand / auto-collapse left calendar sidebar (desktop)
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState(false);
+  const [aiWorkspaceOpen, setAiWorkspaceOpen] = useState(false);
+  const [aiWorkspaceTab, setAiWorkspaceTab] = useState<AiWorkspaceTab>("tutor");
+  const [lessonReportsMap, setLessonReportsMap] = useState<
+    Record<string, StoredLessonReport>
+  >(() => {
+    try {
+      const raw = localStorage.getItem("studylaunch_lesson_reports_v1");
+      return raw ? (JSON.parse(raw) as Record<string, StoredLessonReport>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleSaveLessonReport = (eventId: string, report: StoredLessonReport) => {
+    setLessonReportsMap((prev) => {
+      const next = { ...prev, [eventId]: report };
+      try {
+        localStorage.setItem("studylaunch_lesson_reports_v1", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    showToast("结课学习报告已生成并归档至本课程！");
+  };
   const sidebarLeaveTimerRef = useRef<number | null>(null);
   const sidebarExpanded = sidebarHovered || sidebarPinned;
 
@@ -1645,18 +1675,13 @@ export function App() {
           loading={packLoading}
           error={packError}
           checkedItems={selectedEvent ? checklistMap[selectedEvent.id] || [] : []}
-          gptConfig={gptConfig}
-          hasServerOpenAiKey={Boolean(serverConfig?.hasServerOpenAiKey)}
-          onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
-          onDisconnectGpt={() =>
-            handleSaveGptConfig({
-              apiKey: "",
-              baseUrl: "",
-              model: "openai/gpt-4o-mini",
-              provider: "openrouter",
-              connectedViaOAuth: false,
-            })
+          savedReport={
+            selectedEvent ? lessonReportsMap[selectedEvent.id] || null : null
           }
+          onOpenAiWorkspace={(tab = "tutor") => {
+            setAiWorkspaceTab(tab);
+            setAiWorkspaceOpen(true);
+          }}
           onLaunchDirectVideo={(ev) => void handleDirectLaunchVideo(ev)}
           onRefreshBiliPick={() =>
             selectedEvent && void fetchBiliPick(selectedEvent, true)
@@ -1743,6 +1768,37 @@ export function App() {
         onDeleteStudent={handleDeleteStudent}
         onApplySchedule={handleApplyGeneratedSchedule}
       />
+
+      {selectedEvent && (
+        <AiWorkspaceModal
+          open={aiWorkspaceOpen}
+          initialTab={aiWorkspaceTab}
+          event={selectedEvent}
+          pack={activePack}
+          checkedItems={checklistMap[selectedEvent.id] || []}
+          gptConfig={gptConfig}
+          hasServerOpenAiKey={Boolean(serverConfig?.hasServerOpenAiKey)}
+          savedReport={lessonReportsMap[selectedEvent.id] || null}
+          onClose={() => setAiWorkspaceOpen(false)}
+          onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onDisconnectGpt={() =>
+            handleSaveGptConfig({
+              apiKey: "",
+              baseUrl: "",
+              model: "openai/gpt-4o-mini",
+              provider: "openrouter",
+              connectedViaOAuth: false,
+            })
+          }
+          onSaveLessonReport={handleSaveLessonReport}
+          onMarkCourseCompleted={(eventId) => {
+            if (!completedMap[eventId]) {
+              handleToggleComplete(eventId);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

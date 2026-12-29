@@ -264,6 +264,176 @@ export async function generateTargetedQuiz(
     }
   }
 
-  // 3. Always-available local targeted fallback
-  return buildLocalFallbackQuiz(input);
+  // 3. Require real AI connection (do not silently fake AI quiz with local templates)
+  throw new Error(
+    "尚未连接 AI 端口。请先在「AI 专区 → AI 讲课与连接」中完成 Sign in with ChatGPT 登录，或配置 OpenRouter / OpenAI API Key 后再生成题目。"
+  );
 }
+
+export interface LessonNoteItem {
+  id: string;
+  kind: "note" | "doubt";
+  text: string;
+  imageDataUrl?: string;
+  createdAt: string;
+}
+
+export interface GenerateLessonReportInput {
+  courseTitle: string;
+  subject: string;
+  description?: string;
+  topicSummary?: string;
+  checklistCompleted?: string[];
+  checklistPending?: string[];
+  notes: LessonNoteItem[];
+  provider?: string;
+  apiKey?: string;
+  baseUrl?: string;
+  model?: string;
+}
+
+export interface GeneratedLessonReport {
+  title: string;
+  markdown: string;
+  modelUsed: string;
+  source: "chatgpt-plan" | "openai-compatible";
+  generatedAt: string;
+}
+
+export async function generateLessonReport(
+  input: GenerateLessonReportInput
+): Promise<GeneratedLessonReport> {
+  const notesSummary = input.notes.length
+    ? input.notes
+        .map((n, idx) => {
+          const tag = n.kind === "doubt" ? "【不懂的点】" : "【课堂笔记】";
+          const imgNote = n.imageDataUrl ? "（附有学生粘贴/上传的课堂截图）" : "";
+          return `${idx + 1}. ${tag} ${n.text || "（仅图片笔记）"}${imgNote}`;
+        })
+        .join("\n")
+    : "（学生本次未填写额外笔记或疑问）";
+
+  const prompt = [
+    `请你担任中国重点高中${input.subject}金牌导师，为刚完成本节学习的学生生成一份高质量的《结课学习报告文档》（使用清晰美观的 Markdown 排版）。`,
+    `【课程名称】${input.courseTitle}`,
+    `【学科】${input.subject}`,
+    input.description ? `【课程范围】${input.description}` : "",
+    input.topicSummary ? `【核心考点】${input.topicSummary.slice(0, 600)}` : "",
+    input.checklistCompleted?.length
+      ? `【已完成自测项】${input.checklistCompleted.join("；")}`
+      : "",
+    input.checklistPending?.length
+      ? `【待巩固自测项】${input.checklistPending.join("；")}`
+      : "",
+    `【学生课堂笔记与不懂的点】\n${notesSummary}`,
+    `请严格按以下 Markdown 结构输出完整文档：`,
+    `# 《${input.courseTitle}》结课学习报告`,
+    `## 1. 本节核心知识脉络（提炼 3-5 条关键结论与公式）`,
+    `## 2. 「不懂的点」逐一拆解与答疑（针对学生记录的疑问给出通俗直觉+规范解法；若无疑问则总结本节最高频 2 个易错坑）`,
+    `## 3. 课堂笔记结构化整理（将零散笔记整理成可直接复习的卡片要点）`,
+    `## 4. 下一步复习与消化日建议（给出具体 10 分钟复盘动作）`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  // 1. Official Sign in with ChatGPT OAuth
+  if (
+    getChatGptPlanStatus().state === "connected" &&
+    (input.provider === "chatgpt-plan" || !input.apiKey)
+  ) {
+    const { reply, model } = await callChatGptPlanResponses({
+      messages: [
+        {
+          role: "system",
+          content:
+            "你是严谨且富有启发性的高中学科导师，擅长将学生的课堂笔记、截图与疑问整理为结构清晰的 Markdown 结课学习报告文档。",
+        },
+        { role: "user", content: prompt },
+      ],
+      model: input.model,
+    });
+    return {
+      title: `《${input.courseTitle}》结课学习报告`,
+      markdown: reply.trim(),
+      modelUsed: model,
+      source: "chatgpt-plan",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  // 2. OpenRouter / OpenAI-compatible API
+  const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
+  if (resolvedKey) {
+    const resolvedBase = (
+      input.baseUrl?.trim() ||
+      (input.provider === "openrouter"
+        ? "https://openrouter.ai/api/v1"
+        : "https://api.openai.com/v1")
+    ).replace(/\/+$/, "");
+    const resolvedModel =
+      input.model?.trim() ||
+      (input.provider === "openrouter" ? "openai/gpt-4o-mini" : "gpt-4o-mini");
+
+    // Build multimodal content if student pasted/uploaded screenshots
+    const imageNotes = input.notes.filter((n) => n.imageDataUrl).slice(0, 3);
+    const userContent: unknown =
+      imageNotes.length > 0
+        ? [
+            { type: "text", text: prompt },
+            ...imageNotes.map((n) => ({
+              type: "image_url",
+              image_url: { url: n.imageDataUrl },
+            })),
+          ]
+        : prompt;
+
+    const resp = await fetch(`${resolvedBase}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${resolvedKey}`,
+      },
+      body: JSON.stringify({
+        model: resolvedModel,
+        temperature: 0.4,
+        messages: [
+          {
+            role: "system",
+            content:
+              "你是严谨且富有启发性的高中学科导师，擅长将学生的课堂笔记、截图与疑问整理为结构清晰的 Markdown 结课学习报告文档。",
+          },
+          { role: "user", content: userContent },
+        ],
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => "");
+      throw new Error(
+        `AI 生成学习报告失败 (HTTP ${resp.status}): ${errText.slice(0, 200)}`
+      );
+    }
+
+    const data = (await resp.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const markdown = data.choices?.[0]?.message?.content?.trim();
+    if (!markdown) {
+      throw new Error("AI 返回的结课学习报告为空，请重试。");
+    }
+
+    return {
+      title: `《${input.courseTitle}》结课学习报告`,
+      markdown,
+      modelUsed: resolvedModel,
+      source: "openai-compatible",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  throw new Error(
+    "尚未连接 AI 端口。请先在「AI 专区 → AI 讲课与连接」中登录 ChatGPT 套餐，或配置 OpenRouter / OpenAI API Key 后再生成结课学习报告。"
+  );
+}
+
