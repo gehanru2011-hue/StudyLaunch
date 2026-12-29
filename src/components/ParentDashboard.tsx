@@ -31,6 +31,18 @@ interface ParentSwitchEvent {
   screenshotDataUrl?: string;
 }
 
+interface ParentAnswerPhoto {
+  id: string;
+  eventId: string;
+  courseTitle: string;
+  subject: string;
+  difficulty: string;
+  questionCount: number;
+  quizSummary: string;
+  submittedAt: string;
+  photoDataUrl: string;
+}
+
 interface ParentActivityEntry {
   eventId: string;
   title: string;
@@ -109,6 +121,9 @@ export function ParentDashboard({
     requireProctorReminder: false,
   });
   const [switches, setSwitches] = useState<ParentSwitchEvent[]>([]);
+  const [answerPhotos, setAnswerPhotos] = useState<ParentAnswerPhoto[]>([]);
+  const [previewAnswerPhoto, setPreviewAnswerPhoto] =
+    useState<ParentAnswerPhoto | null>(null);
   const [previewSwitch, setPreviewSwitch] = useState<ParentSwitchEvent | null>(null);
   const [clearingSwitches, setClearingSwitches] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -139,9 +154,10 @@ export function ParentDashboard({
   const loadDashboardData = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
     try {
-      const [dashResp, swResp] = await Promise.all([
+      const [dashResp, swResp, photoResp] = await Promise.all([
         fetch("/api/parent/dashboard"),
         fetch("/api/parent/switches"),
+        fetch("/api/parent/answer-photos"),
       ]);
       if (dashResp.status === 401 || swResp.status === 401) {
         setAuthenticated(false);
@@ -158,6 +174,12 @@ export function ParentDashboard({
       if (swResp.ok) {
         const swData = (await swResp.json()) as { switches?: ParentSwitchEvent[] };
         setSwitches(Array.isArray(swData.switches) ? swData.switches : []);
+      }
+      if (photoResp.ok) {
+        const photoData = (await photoResp.json()) as {
+          photos?: ParentAnswerPhoto[];
+        };
+        setAnswerPhotos(Array.isArray(photoData.photos) ? photoData.photos : []);
       }
     } finally {
       if (!silent) setRefreshing(false);
@@ -1112,6 +1134,125 @@ export function ParentDashboard({
                 </div>
               )}
             </div>
+
+            {/* Student Handwritten Answer Photos Gallery (AI Quiz Zone) */}
+            <div className="hig-panel p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#1D1D1F]">
+                    📷 学生手写作答照片（AI 专区拍照交卷记录）
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#6E6E73]">
+                    学生在「AI 专区」完成针对性题目并拍照上传解锁解析后，作答照片会自动同步至此供家长批阅核查。
+                  </p>
+                </div>
+                {answerPhotos.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const resp = await fetch("/api/parent/answer-photos", {
+                        method: "DELETE",
+                      });
+                      if (resp.ok) {
+                        setAnswerPhotos([]);
+                        showAdminToast("已清空全部学生作答照片记录");
+                      }
+                    }}
+                    className="hig-hairline rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#DC2626] transition hover:bg-[#FEF2F2]"
+                  >
+                    清空作答照片 ({answerPhotos.length})
+                  </button>
+                )}
+              </div>
+
+              {answerPhotos.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-dashed border-[#D2D2D7] bg-[#FAFAFC] p-6 text-center text-xs text-[#6E6E73]">
+                  暂无学生手写作答照片。学生在课程「AI 专区」生成题目并拍照上传后，照片将实时显示在这里。
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {answerPhotos.map((item) => (
+                    <div
+                      key={item.id}
+                      className="hig-hairline overflow-hidden rounded-2xl bg-[#FAFAFC] transition hover:shadow-sm"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAnswerPhoto(item)}
+                        className="block w-full overflow-hidden bg-[#1D1D1F]"
+                        title="点击查看大图"
+                      >
+                        <img
+                          src={item.photoDataUrl}
+                          alt={`学生作答：${item.courseTitle}`}
+                          className="h-44 w-full object-cover transition hover:scale-[1.02]"
+                        />
+                      </button>
+                      <div className="p-3 text-xs">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate font-semibold text-[#1D1D1F]">
+                            {item.courseTitle}
+                          </span>
+                          <span className="shrink-0 rounded-full bg-[#F0F7FF] px-2 py-0.5 text-[10px] font-medium text-[#005BB5]">
+                            {item.subject} · {item.difficulty}
+                          </span>
+                        </div>
+                        {item.quizSummary && (
+                          <p className="mt-1 line-clamp-1 text-[11px] text-[#515154]">
+                            考点：{item.quizSummary}
+                          </p>
+                        )}
+                        <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#6E6E73]">
+                          <span>共 {item.questionCount} 题</span>
+                          <span>提交：{formatBeijingTime(item.submittedAt)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Student Answer Photo Lightbox Preview */}
+            {previewAnswerPhoto && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="学生作答照片大图预览"
+                onClick={() => setPreviewAnswerPhoto(null)}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+                >
+                  <div className="hig-hairline-b flex items-center justify-between gap-3 px-4 py-3 text-xs">
+                    <div>
+                      <span className="font-semibold text-[#1D1D1F]">
+                        {previewAnswerPhoto.courseTitle}
+                      </span>
+                      <span className="ml-2 text-[#6E6E73]">
+                        {previewAnswerPhoto.subject} · {previewAnswerPhoto.difficulty} ·{" "}
+                        {formatBeijingTime(previewAnswerPhoto.submittedAt)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAnswerPhoto(null)}
+                      aria-label="关闭预览"
+                      className="rounded-full p-1.5 text-[#6E6E73] hover:bg-[#F5F5F7]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <img
+                    src={previewAnswerPhoto.photoDataUrl}
+                    alt={`学生作答大图：${previewAnswerPhoto.courseTitle}`}
+                    className="max-h-[78vh] w-full bg-[#1D1D1F] object-contain"
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Screenshot Lightbox Preview */}
             {previewSwitch && previewSwitch.screenshotDataUrl && (

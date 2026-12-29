@@ -29,6 +29,7 @@ import {
   AiTutorBridgePanel,
   type GptBridgeConfig,
 } from "./AiTutorBridgePanel.js";
+import { AiQuizZonePanel } from "./AiQuizZonePanel.js";
 
 interface LearningPackPanelProps {
   event: StudyEvent | null;
@@ -686,6 +687,13 @@ export function LearningPackPanel({
               onStartOpenRouterOAuth={onStartOpenRouterOAuth}
               onOpenSettings={onOpenSettings}
               onDisconnectGpt={onDisconnectGpt}
+            />
+
+            {/* AI Targeted Quiz Zone (Photo Upload to Unlock Answers → Parent Portal) */}
+            <AiQuizZonePanel
+              event={event}
+              pack={pack}
+              gptConfig={gptConfig}
             />
           </>
         )}

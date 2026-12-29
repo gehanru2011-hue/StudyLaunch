@@ -651,3 +651,104 @@ export async function updateParentSwitchReturn(
 export async function clearParentSwitchEvents(): Promise<void> {
   await persistSwitchEvents([]);
 }
+
+// ── Student Handwritten Answer Photos (AI Quiz Unlock → Parent Review) ──────
+
+export interface ParentAnswerPhoto {
+  id: string;
+  eventId: string;
+  courseTitle: string;
+  subject: string;
+  difficulty: string;
+  questionCount: number;
+  quizSummary: string;
+  submittedAt: string;
+  photoDataUrl: string;
+}
+
+const MAX_ANSWER_PHOTOS = 12;
+const MAX_ANSWER_PHOTO_CHARS = 280_000; // ~200KB compressed JPEG so 12 photos stay well below Firestore 1MB doc limit
+let cachedAnswerPhotos: ParentAnswerPhoto[] | null = null;
+
+function readLocalAnswerPhotos(): ParentAnswerPhoto[] {
+  try {
+    const raw = readLocalStore() as { answerPhotos?: ParentAnswerPhoto[] };
+    return Array.isArray(raw.answerPhotos) ? raw.answerPhotos : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAnswerPhotos(list: ParentAnswerPhoto[]): void {
+  try {
+    const current = readLocalStore();
+    fs.writeFileSync(
+      LOCAL_STORE_PATH,
+      JSON.stringify({ ...current, answerPhotos: list }, null, 2),
+      "utf8"
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadParentAnswerPhotos(): Promise<ParentAnswerPhoto[]> {
+  const remote = await firestoreGetJson<ParentAnswerPhoto[]>(
+    "parentPortal/answerPhotos"
+  );
+  if (Array.isArray(remote)) {
+    cachedAnswerPhotos = remote;
+    return remote;
+  }
+  if (cachedAnswerPhotos) return cachedAnswerPhotos;
+  const local = readLocalAnswerPhotos();
+  cachedAnswerPhotos = local;
+  return local;
+}
+
+async function persistAnswerPhotos(list: ParentAnswerPhoto[]): Promise<void> {
+  const trimmed = list.slice(0, MAX_ANSWER_PHOTOS);
+  cachedAnswerPhotos = trimmed;
+  const savedCloud = await firestoreSetJson("parentPortal/answerPhotos", trimmed);
+  if (!savedCloud) writeLocalAnswerPhotos(trimmed);
+}
+
+export async function recordParentAnswerPhoto(
+  input: Omit<ParentAnswerPhoto, "id" | "submittedAt"> & {
+    id?: string;
+    submittedAt?: string;
+  }
+): Promise<ParentAnswerPhoto> {
+  if (
+    typeof input.photoDataUrl !== "string" ||
+    !input.photoDataUrl.startsWith("data:image/") ||
+    input.photoDataUrl.length > MAX_ANSWER_PHOTO_CHARS
+  ) {
+    throw new Error("作答照片格式无效或体积过大，请重新拍照或选择压缩后的图片。");
+  }
+
+  const list = await loadParentAnswerPhotos();
+  const entry: ParentAnswerPhoto = {
+    id: (input.id || `ans_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`).slice(0, 64),
+    eventId: String(input.eventId || "unknown").slice(0, 128),
+    courseTitle: String(input.courseTitle || "未命名课程").slice(0, 160),
+    subject: String(input.subject || "综合").slice(0, 32),
+    difficulty: String(input.difficulty || "同步提升").slice(0, 32),
+    questionCount: Math.max(1, Math.min(10, Number(input.questionCount) || 3)),
+    quizSummary: String(input.quizSummary || "").slice(0, 260),
+    submittedAt: input.submittedAt || new Date().toISOString(),
+    photoDataUrl: input.photoDataUrl,
+  };
+
+  const next = [entry, ...list.filter((x) => x.id !== entry.id)].slice(
+    0,
+    MAX_ANSWER_PHOTOS
+  );
+  await persistAnswerPhotos(next);
+  return entry;
+}
+
+export async function clearParentAnswerPhotos(): Promise<void> {
+  await persistAnswerPhotos([]);
+}
+

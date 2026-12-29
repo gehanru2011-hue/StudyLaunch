@@ -22,17 +22,21 @@ import {
   listChatGptPlanModels,
 } from "./chatgptPlanService.js";
 import { pickBestBilibiliVideo } from "./bilibiliService.js";
+import { generateTargetedQuiz } from "./aiQuizService.js";
 import {
   adminResetAllProgress,
   adminToggleEventProgress,
   changeParentPassword,
+  clearParentAnswerPhotos,
   clearParentSwitchEvents,
+  loadParentAnswerPhotos,
   loadParentConfig,
   loadParentPolicy,
   loadParentProgressSnapshot,
   loadParentSwitchEvents,
   loginParentWithPassword,
   parseCookie,
+  recordParentAnswerPhoto,
   recordParentSwitchEvent,
   saveParentPolicy,
   saveParentProgressSnapshot,
@@ -471,6 +475,131 @@ app.delete("/api/parent/switches", async (req, res) => {
     return;
   }
   await clearParentSwitchEvents();
+  res.json({ ok: true });
+});
+
+// ── AI Targeted Quiz Generation & Student Answer Photo Storage ──────────────
+
+app.post("/api/ai/generate-quiz", async (req, res) => {
+  const {
+    courseTitle,
+    subject,
+    description,
+    topicSummary,
+    difficulty,
+    questionCount,
+    focusNote,
+    provider,
+    apiKey,
+    baseUrl,
+    model,
+  } = (req.body || {}) as {
+    courseTitle?: string;
+    subject?: string;
+    description?: string;
+    topicSummary?: string;
+    difficulty?: "基础巩固" | "同步提升" | "压轴冲刺";
+    questionCount?: number;
+    focusNote?: string;
+    provider?: string;
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  };
+
+  if (!courseTitle?.trim()) {
+    res.status(400).json({ error: "缺少课程标题，无法生成针对性题目。" });
+    return;
+  }
+
+  try {
+    const result = await generateTargetedQuiz({
+      courseTitle: courseTitle.trim(),
+      subject: subject?.trim() || "综合",
+      description,
+      topicSummary,
+      difficulty:
+        difficulty === "基础巩固" || difficulty === "压轴冲刺"
+          ? difficulty
+          : "同步提升",
+      questionCount: Number(questionCount) || 3,
+      focusNote,
+      provider,
+      apiKey,
+      baseUrl,
+      model,
+    });
+    res.json({ ok: true, quiz: result });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "生成针对性题目失败",
+    });
+  }
+});
+
+app.post("/api/parent/answer-photo", async (req, res) => {
+  const {
+    eventId,
+    courseTitle,
+    subject,
+    difficulty,
+    questionCount,
+    quizSummary,
+    photoDataUrl,
+  } = (req.body || {}) as {
+    eventId?: string;
+    courseTitle?: string;
+    subject?: string;
+    difficulty?: string;
+    questionCount?: number;
+    quizSummary?: string;
+    photoDataUrl?: string;
+  };
+
+  if (!photoDataUrl) {
+    res.status(400).json({ ok: false, error: "请先拍照或选择作答照片。" });
+    return;
+  }
+
+  try {
+    const entry = await recordParentAnswerPhoto({
+      eventId: eventId || "unknown",
+      courseTitle: courseTitle || "未命名课程",
+      subject: subject || "综合",
+      difficulty: difficulty || "同步提升",
+      questionCount: Number(questionCount) || 3,
+      quizSummary: quizSummary || "",
+      photoDataUrl,
+    });
+    res.json({ ok: true, entry });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "上传作答照片失败",
+    });
+  }
+});
+
+app.get("/api/parent/answer-photos", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "未授权访问，请先登录家长后台。" });
+    return;
+  }
+  const photos = await loadParentAnswerPhotos();
+  res.json({ ok: true, photos });
+});
+
+app.delete("/api/parent/answer-photos", async (req, res) => {
+  const config = await loadParentConfig();
+  const token = parseCookie(req.headers.cookie, PARENT_COOKIE_NAME);
+  if (!verifyParentSessionToken(token, config)) {
+    res.status(401).json({ error: "未授权操作，请先登录家长后台。" });
+    return;
+  }
+  await clearParentAnswerPhotos();
   res.json({ ok: true });
 });
 
