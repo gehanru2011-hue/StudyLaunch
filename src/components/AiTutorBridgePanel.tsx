@@ -19,12 +19,28 @@ import {
   type TutorStyle,
 } from "../utils/tutorPrompt.js";
 
+export type AiProviderId =
+  | "deepseek"
+  | "gemini"
+  | "claude"
+  | "openai"
+  | "openrouter"
+  | "siliconflow"
+  | "qwen"
+  | "kimi"
+  | "glm"
+  | "xai"
+  | "groq"
+  | "ollama"
+  | "custom";
+
 export interface GptBridgeConfig {
   apiKey: string;
-  provider: "openrouter" | "openai";
+  provider: AiProviderId;
   baseUrl: string;
   model: string;
   connectedViaOAuth: boolean;
+  customProviderName?: string;
 }
 
 export interface ChatGptPlanModelItem {

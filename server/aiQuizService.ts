@@ -1,4 +1,5 @@
 import { callChatGptPlanResponses, getChatGptPlanStatus } from "./chatgptPlanService.js";
+import { callGptChatCompletion } from "./gptBridgeService.js";
 
 export interface LearnerProfileContext {
   studentName?: string;
@@ -271,65 +272,42 @@ export async function generateTargetedQuiz(
     }
   }
 
-  // 2. OpenRouter / Custom / Server OpenAI-compatible API
+  // 2. Universal AI Provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / SiliconFlow / Qwen / Kimi / GLM / Ollama / Custom)
   const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
-  if (resolvedKey) {
-    const resolvedBase = (
-      input.baseUrl?.trim() ||
-      (input.provider === "openrouter"
-        ? "https://openrouter.ai/api/v1"
-        : "https://api.openai.com/v1")
-    ).replace(/\/+$/, "");
-    const resolvedModel =
-      input.model?.trim() ||
-      (input.provider === "openrouter" ? "openai/gpt-4o-mini" : "gpt-4o-mini");
-
-    try {
-      const resp = await fetch(`${resolvedBase}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${resolvedKey}`,
+  const isOllama =
+    input.provider === "ollama" || (input.baseUrl || "").includes("11434");
+  if (resolvedKey || isOllama) {
+    const result = await callGptChatCompletion({
+      provider: input.provider,
+      baseUrl: input.baseUrl,
+      model: input.model,
+      apiKey: resolvedKey,
+      temperature: 0.4,
+      messages: [
+        {
+          role: "system",
+          content:
+            "你是严谨的中国高中命题专家。只输出合法 JSON，不输出任何额外解释。",
         },
-        body: JSON.stringify({
-          model: resolvedModel,
-          temperature: 0.4,
-          messages: [
-            {
-              role: "system",
-              content:
-                "你是严谨的中国高中命题专家。只输出合法 JSON，不输出任何额外解释。",
-            },
-            { role: "user", content: prompt },
-          ],
-        }),
-        signal: AbortSignal.timeout(45_000),
-      });
-
-      if (resp.ok) {
-        const data = (await resp.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = data.choices?.[0]?.message?.content || "";
-        const parsed = extractJsonObject(content);
-        const questions = normalizeQuestions(parsed, count);
-        if (questions && questions.length > 0) {
-          return {
-            quizTitle:
-              typeof parsed?.quizTitle === "string" && parsed.quizTitle.trim()
-                ? parsed.quizTitle.trim()
-                : `${input.courseTitle} · ${input.difficulty}针对性训练`,
-            difficulty: input.difficulty,
-            source: "openai-compatible",
-            modelUsed: resolvedModel,
-            questions,
-            generatedAt: new Date().toISOString(),
-          };
-        }
-      }
-    } catch {
-      // fall through to local fallback
+        { role: "user", content: prompt },
+      ],
+    });
+    const parsed = extractJsonObject(result.reply);
+    const questions = normalizeQuestions(parsed, count);
+    if (questions && questions.length > 0) {
+      return {
+        quizTitle:
+          typeof parsed?.quizTitle === "string" && parsed.quizTitle.trim()
+            ? parsed.quizTitle.trim()
+            : `${input.courseTitle} · ${input.difficulty}针对性训练`,
+        difficulty: input.difficulty,
+        source: "openai-compatible",
+        modelUsed: result.model,
+        questions,
+        generatedAt: new Date().toISOString(),
+      };
     }
+    throw new Error("AI 已返回内容，但题目 JSON 格式解析失败，请点击「重新生成题目」重试。");
   }
 
   // 3. Require real AI connection (do not silently fake AI quiz with local templates)
@@ -429,72 +407,38 @@ export async function generateLessonReport(
     };
   }
 
-  // 2. OpenRouter / OpenAI-compatible API
+  // 2. Universal AI Provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / Custom)
   const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
-  if (resolvedKey) {
-    const resolvedBase = (
-      input.baseUrl?.trim() ||
-      (input.provider === "openrouter"
-        ? "https://openrouter.ai/api/v1"
-        : "https://api.openai.com/v1")
-    ).replace(/\/+$/, "");
-    const resolvedModel =
-      input.model?.trim() ||
-      (input.provider === "openrouter" ? "openai/gpt-4o-mini" : "gpt-4o-mini");
-
-    // Build multimodal content if student pasted/uploaded screenshots
-    const imageNotes = input.notes.filter((n) => n.imageDataUrl).slice(0, 3);
-    const userContent: unknown =
-      imageNotes.length > 0
-        ? [
-            { type: "text", text: prompt },
-            ...imageNotes.map((n) => ({
-              type: "image_url",
-              image_url: { url: n.imageDataUrl },
-            })),
-          ]
-        : prompt;
-
-    const resp = await fetch(`${resolvedBase}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${resolvedKey}`,
-      },
-      body: JSON.stringify({
-        model: resolvedModel,
-        temperature: 0.4,
-        messages: [
-          {
-            role: "system",
-            content:
-              "你是严谨且富有启发性的高中学科导师，擅长将学生的课堂笔记、截图与疑问整理为结构清晰的 Markdown 结课学习报告文档。",
-          },
-          { role: "user", content: userContent },
-        ],
-      }),
-      signal: AbortSignal.timeout(60_000),
+  const isOllama =
+    input.provider === "ollama" || (input.baseUrl || "").includes("11434");
+  if (resolvedKey || isOllama) {
+    const imageUrls = input.notes
+      .map((n) => n.imageDataUrl)
+      .filter((u): u is string => Boolean(u))
+      .slice(0, 3);
+    const result = await callGptChatCompletion({
+      provider: input.provider,
+      baseUrl: input.baseUrl,
+      model: input.model,
+      apiKey: resolvedKey,
+      temperature: 0.4,
+      messages: [
+        {
+          role: "system",
+          content:
+            "你是严谨且富有启发性的高中学科导师，擅长将学生的课堂笔记、截图与疑问整理为结构清晰的 Markdown 结课学习报告文档。",
+        },
+        {
+          role: "user",
+          content: prompt,
+          ...(imageUrls.length > 0 ? { imageDataUrls: imageUrls } : {}),
+        },
+      ],
     });
-
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => "");
-      throw new Error(
-        `AI 生成学习报告失败 (HTTP ${resp.status}): ${errText.slice(0, 200)}`
-      );
-    }
-
-    const data = (await resp.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const markdown = data.choices?.[0]?.message?.content?.trim();
-    if (!markdown) {
-      throw new Error("AI 返回的结课学习报告为空，请重试。");
-    }
-
     return {
       title: `《${input.courseTitle}》结课学习报告`,
-      markdown,
-      modelUsed: resolvedModel,
+      markdown: result.reply,
+      modelUsed: result.model,
       source: "openai-compatible",
       generatedAt: new Date().toISOString(),
     };
@@ -584,65 +528,33 @@ export async function explainStudentDoubt(
     };
   }
 
-  // 2. OpenRouter / OpenAI-compatible API (supports multimodal screenshot)
+  // 2. Universal AI Provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / Custom)
   const resolvedKey = input.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
-  if (resolvedKey) {
-    const resolvedBase = (
-      input.baseUrl?.trim() ||
-      (input.provider === "openrouter"
-        ? "https://openrouter.ai/api/v1"
-        : "https://api.openai.com/v1")
-    ).replace(/\/+$/, "");
-    const resolvedModel =
-      input.model?.trim() ||
-      (input.provider === "openrouter" ? "openai/gpt-4o-mini" : "gpt-4o-mini");
-
-    const userContent: unknown = input.imageDataUrl
-      ? [
-          { type: "text", text: fusedPrompt },
-          { type: "image_url", image_url: { url: input.imageDataUrl } },
-        ]
-      : fusedPrompt;
-
-    const resp = await fetch(`${resolvedBase}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${resolvedKey}`,
-      },
-      body: JSON.stringify({
-        model: resolvedModel,
-        temperature: 0.35,
-        messages: [
-          {
-            role: "system",
-            content:
-              "你是 StudyLaunch 内置的高中学科金牌导师，擅长把学生零散的疑问与课程体系融合，给出结构清晰、绝不跳步的深度讲解。",
-          },
-          { role: "user", content: userContent },
-        ],
-      }),
-      signal: AbortSignal.timeout(60_000),
+  const isOllama =
+    input.provider === "ollama" || (input.baseUrl || "").includes("11434");
+  if (resolvedKey || isOllama) {
+    const result = await callGptChatCompletion({
+      provider: input.provider,
+      baseUrl: input.baseUrl,
+      model: input.model,
+      apiKey: resolvedKey,
+      temperature: 0.35,
+      messages: [
+        {
+          role: "system",
+          content:
+            "你是 StudyLaunch 内置的高中学科金牌导师，擅长把学生零散的疑问与课程体系融合，给出结构清晰、绝不跳步的深度讲解。",
+        },
+        {
+          role: "user",
+          content: fusedPrompt,
+          ...(input.imageDataUrl ? { imageDataUrls: [input.imageDataUrl] } : {}),
+        },
+      ],
     });
-
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => "");
-      throw new Error(
-        `AI 讲解失败 (HTTP ${resp.status}): ${errText.slice(0, 200)}`
-      );
-    }
-
-    const data = (await resp.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const explanation = data.choices?.[0]?.message?.content?.trim();
-    if (!explanation) {
-      throw new Error("AI 未返回讲解内容，请重试。");
-    }
-
     return {
-      explanation,
-      modelUsed: resolvedModel,
+      explanation: result.reply,
+      modelUsed: result.model,
       source: "openai-compatible",
       explainedAt: new Date().toISOString(),
     };

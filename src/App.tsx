@@ -1781,6 +1781,7 @@ export function App() {
           savedReport={lessonReportsMap[selectedEvent.id] || null}
           studentName={activeStudent?.name}
           onClose={() => setAiWorkspaceOpen(false)}
+          onSaveGptConfig={handleSaveGptConfig}
           onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
           onOpenSettings={() => setSettingsOpen(true)}
           onDisconnectGpt={() =>

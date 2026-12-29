@@ -902,14 +902,56 @@ app.post("/api/gpt/openrouter-exchange", async (req, res) => {
   }
 });
 
+app.post("/api/ai/test-connection", async (req, res) => {
+  const { provider, baseUrl, model, apiKey } = (req.body || {}) as {
+    provider?: string;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+  };
+  const headerKey =
+    typeof req.headers["x-gpt-api-key"] === "string"
+      ? req.headers["x-gpt-api-key"].trim()
+      : "";
+  const effectiveKey = apiKey?.trim() || headerKey || "";
+  const isOllama =
+    provider === "ollama" || (baseUrl || "").includes("11434");
+
+  if (!effectiveKey && !isOllama) {
+    res.status(400).json({ ok: false, error: "请先填写 API Key 再测试连接。" });
+    return;
+  }
+
+  const startedAt = Date.now();
+  try {
+    const result = await callGptChatCompletion({
+      provider: provider || "custom",
+      baseUrl,
+      model,
+      apiKey: effectiveKey,
+      temperature: 0,
+      messages: [{ role: "user", content: "Reply with OK only." }],
+    });
+    res.json({
+      ok: true,
+      model: result.model,
+      latencyMs: Date.now() - startedAt,
+      reply: result.reply.slice(0, 60),
+    });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : "连接测试失败",
+    });
+  }
+});
+
 app.post("/api/gpt/chat", async (req, res) => {
   const messages = req.body?.messages as GptChatMessage[] | undefined;
   const model = typeof req.body?.model === "string" ? req.body.model : undefined;
   const provider =
-    req.body?.provider === "chatgpt-plan" ||
-    req.body?.provider === "openrouter" ||
-    req.body?.provider === "openai"
-      ? req.body.provider
+    typeof req.body?.provider === "string" && req.body.provider.trim()
+      ? req.body.provider.trim()
       : undefined;
   const customBaseUrl =
     typeof req.body?.baseUrl === "string" ? req.body.baseUrl.trim() : undefined;
@@ -937,19 +979,21 @@ app.post("/api/gpt/chat", async (req, res) => {
     }
   }
 
-  // 2. Fallback: OpenRouter OAuth key / OpenAI API Key / compatible relay
+  // 2. Universal AI provider (DeepSeek / Gemini / Claude / OpenAI / OpenRouter / SiliconFlow / Qwen / Kimi / GLM / Grok / Groq / Ollama / Custom)
   const serverKey = process.env.OPENAI_API_KEY?.trim();
   const headerKey =
     typeof req.headers["x-gpt-api-key"] === "string"
       ? req.headers["x-gpt-api-key"].trim()
       : "";
-  const effectiveKey = headerKey || serverKey;
+  const effectiveKey = headerKey || serverKey || "";
+  const isOllama =
+    provider === "ollama" || (customBaseUrl || "").includes("11434");
 
-  if (!effectiveKey) {
+  if (!effectiveKey && !isOllama) {
     res.status(503).json({
       code: "MISSING_GPT_KEY",
       error:
-        "尚未连接 ChatGPT 套餐或 GPT 密钥。请点击「使用 ChatGPT 登录」授权官方套餐额度，或在设置中配置 OpenRouter / OpenAI 密钥。",
+        "尚未连接 AI 端口。请前往「AI 连接中心」登录 ChatGPT 套餐，或配置 DeepSeek / Gemini / Claude / 自定义 API Key。",
     });
     return;
   }
@@ -958,14 +1002,14 @@ app.post("/api/gpt/chat", async (req, res) => {
     const result = await callGptChatCompletion({
       messages,
       model,
-      provider: provider === "openrouter" ? "openrouter" : "openai",
+      provider: provider || "openai",
       baseUrl: customBaseUrl || process.env.OPENAI_BASE_URL,
       apiKey: effectiveKey,
     });
     res.json(result);
   } catch (err) {
     res.status(502).json({
-      error: err instanceof Error ? err.message : "GPT 桥接调用失败",
+      error: err instanceof Error ? err.message : "AI 接口调用失败",
     });
   }
 });

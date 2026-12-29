@@ -73,6 +73,7 @@ interface AiWorkspaceModalProps {
   savedReport: StoredLessonReport | null;
   studentName?: string;
   onClose: () => void;
+  onSaveGptConfig: (config: GptBridgeConfig) => void;
   onStartOpenRouterOAuth: () => Promise<void>;
   onOpenSettings: () => void;
   onDisconnectGpt: () => void;
@@ -172,8 +173,8 @@ export function AiWorkspaceModal({
   savedReport,
   studentName,
   onClose,
+  onSaveGptConfig,
   onStartOpenRouterOAuth,
-  onOpenSettings,
   onDisconnectGpt,
   onSaveLessonReport,
   onMarkCourseCompleted,
@@ -249,7 +250,12 @@ export function AiWorkspaceModal({
   }, [messages.length, sending, activeTab]);
 
   const isChatGptPlanConnected = planStatus.state === "connected";
-  const isApiKeyReady = Boolean(gptConfig.apiKey || hasServerOpenAiKey);
+  const isApiKeyReady = Boolean(
+    gptConfig.apiKey ||
+      hasServerOpenAiKey ||
+      gptConfig.provider === "ollama" ||
+      (gptConfig.baseUrl || "").includes("11434")
+  );
   const isAiConnected = isChatGptPlanConnected || isApiKeyReady;
 
   // Build structured, clearly-annotated Learner Profile Context for all AI features
@@ -1287,8 +1293,8 @@ export function AiWorkspaceModal({
               }}
               gptConfig={gptConfig}
               hasServerOpenAiKey={hasServerOpenAiKey}
+              onSaveGptConfig={onSaveGptConfig}
               onStartOpenRouterOAuth={onStartOpenRouterOAuth}
-              onOpenSettings={onOpenSettings}
               onDisconnectGpt={onDisconnectGpt}
             />
           </div>

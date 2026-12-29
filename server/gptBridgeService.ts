@@ -1,6 +1,7 @@
 export interface GptChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
+  imageDataUrls?: string[];
 }
 
 export interface GptChatRequest {
@@ -8,7 +9,8 @@ export interface GptChatRequest {
   model?: string;
   baseUrl?: string;
   apiKey: string;
-  provider?: "openrouter" | "openai";
+  provider?: string;
+  temperature?: number;
 }
 
 export interface GptChatResponse {
@@ -21,8 +23,39 @@ export interface GptChatResponse {
   };
 }
 
-const DEFAULT_OPENAI_BASE = "https://api.openai.com/v1";
-const DEFAULT_OPENROUTER_BASE = "https://openrouter.ai/api/v1";
+const PROVIDER_DEFAULTS: Record<string, { baseUrl: string; model: string }> = {
+  openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  openrouter: {
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "openai/gpt-4o-mini",
+  },
+  deepseek: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+  gemini: {
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-2.5-flash",
+  },
+  claude: {
+    baseUrl: "https://api.anthropic.com/v1",
+    model: "claude-sonnet-4-20250514",
+  },
+  siliconflow: {
+    baseUrl: "https://api.siliconflow.cn/v1",
+    model: "deepseek-ai/DeepSeek-V3",
+  },
+  qwen: {
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    model: "qwen-plus",
+  },
+  kimi: { baseUrl: "https://api.moonshot.cn/v1", model: "moonshot-v1-8k" },
+  glm: { baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4-flash" },
+  xai: { baseUrl: "https://api.x.ai/v1", model: "grok-3-mini" },
+  groq: {
+    baseUrl: "https://api.groq.com/openai/v1",
+    model: "llama-3.3-70b-versatile",
+  },
+  ollama: { baseUrl: "http://localhost:11434/v1", model: "qwen2.5:14b" },
+  custom: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+};
 
 /**
  * Exchange an OpenRouter OAuth PKCE authorization code for a user-scoped API key.
@@ -53,48 +86,177 @@ export async function exchangeOpenRouterPkceCode(params: {
   return { key: data.key };
 }
 
+function parseDataUrl(dataUrl: string): { mediaType: string; data: string } | null {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+  return { mediaType: match[1], data: match[2] };
+}
+
+async function callAnthropicMessages(
+  req: GptChatRequest,
+  base: string,
+  model: string
+): Promise<GptChatResponse> {
+  const systemText = req.messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+
+  const anthropicMessages = req.messages
+    .filter((m) => m.role !== "system")
+    .map((m) => {
+      if (m.imageDataUrls && m.imageDataUrls.length > 0) {
+        const blocks: unknown[] = [];
+        for (const url of m.imageDataUrls) {
+          const parsed = parseDataUrl(url);
+          if (parsed) {
+            blocks.push({
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: parsed.mediaType,
+                data: parsed.data,
+              },
+            });
+          }
+        }
+        blocks.push({ type: "text", text: m.content });
+        return { role: m.role, content: blocks };
+      }
+      return { role: m.role, content: m.content };
+    });
+
+  const endpoint = base.endsWith("/messages") ? base : `${base}/messages`;
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": req.apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      ...(systemText ? { system: systemText } : {}),
+      messages: anthropicMessages,
+      temperature: req.temperature ?? 0.4,
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+
+  const raw = await resp.text();
+  if (!resp.ok) {
+    throw new Error(`Claude API 调用失败 (HTTP ${resp.status}): ${raw.slice(0, 300)}`);
+  }
+
+  const json = JSON.parse(raw) as {
+    model?: string;
+    content?: Array<{ type?: string; text?: string }>;
+    usage?: { input_tokens?: number; output_tokens?: number };
+  };
+
+  const reply = (json.content || [])
+    .filter((b) => b.type === "text" && typeof b.text === "string")
+    .map((b) => b.text)
+    .join("\n")
+    .trim();
+
+  if (!reply) {
+    throw new Error("Claude 返回了空内容，请重试。");
+  }
+
+  return {
+    reply,
+    model: json.model || model,
+    usage: json.usage
+      ? {
+          prompt_tokens: json.usage.input_tokens,
+          completion_tokens: json.usage.output_tokens,
+          total_tokens:
+            (json.usage.input_tokens || 0) + (json.usage.output_tokens || 0),
+        }
+      : undefined,
+  };
+}
+
 /**
- * Call OpenAI-compatible chat completions endpoint (supports OpenRouter OAuth key,
- * direct OpenAI API key, or custom compatible relay base URL).
+ * Universal AI chat completion adapter:
+ * - Anthropic Claude native `/v1/messages` protocol
+ * - DeepSeek / Gemini (OpenAI-compatible) / OpenAI / OpenRouter / SiliconFlow / Qwen / Kimi / GLM / Grok / Groq / Ollama / any custom relay (Chatbox-style)
  */
 export async function callGptChatCompletion(
   req: GptChatRequest
 ): Promise<GptChatResponse> {
+  const providerKey = (req.provider || "openai").toLowerCase();
+  const preset = PROVIDER_DEFAULTS[providerKey] || PROVIDER_DEFAULTS.openai;
+
   const isOpenRouter =
-    req.provider === "openrouter" ||
+    providerKey === "openrouter" ||
     req.apiKey.startsWith("sk-or-") ||
     (req.baseUrl || "").includes("openrouter.ai");
 
   const base = (
     req.baseUrl?.trim() ||
-    (isOpenRouter ? DEFAULT_OPENROUTER_BASE : DEFAULT_OPENAI_BASE)
+    (isOpenRouter ? PROVIDER_DEFAULTS.openrouter.baseUrl : preset.baseUrl)
   ).replace(/\/+$/, "");
 
-  const defaultModel = isOpenRouter ? "openai/gpt-4o-mini" : "gpt-4o-mini";
-  const model = req.model?.trim() || defaultModel;
+  const model = req.model?.trim() || preset.model;
+
+  // Detect Anthropic native Messages API (official Anthropic or sk-ant- key on anthropic.com)
+  const useAnthropicNative =
+    (providerKey === "claude" &&
+      (!req.baseUrl?.trim() || base.includes("anthropic.com"))) ||
+    base.includes("api.anthropic.com");
+
+  if (useAnthropicNative) {
+    return callAnthropicMessages(req, base, model);
+  }
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${req.apiKey}`,
   };
+  if (req.apiKey?.trim()) {
+    headers["Authorization"] = `Bearer ${req.apiKey.trim()}`;
+  }
   if (isOpenRouter) {
     headers["HTTP-Referer"] = "https://studylaunch.cloud.run";
-    headers["X-Title"] = "StudyLaunch AI Tutor";
+    headers["X-Title"] = "StudyLaunch AI Studio";
   }
 
-  const resp = await fetch(`${base}/chat/completions`, {
+  const wireMessages = req.messages.map((m) => {
+    if (m.imageDataUrls && m.imageDataUrls.length > 0 && m.role === "user") {
+      return {
+        role: m.role,
+        content: [
+          { type: "text", text: m.content },
+          ...m.imageDataUrls.map((url) => ({
+            type: "image_url",
+            image_url: { url },
+          })),
+        ],
+      };
+    }
+    return { role: m.role, content: m.content };
+  });
+
+  const endpoint = base.endsWith("/chat/completions")
+    ? base
+    : `${base}/chat/completions`;
+
+  const resp = await fetch(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify({
       model,
-      messages: req.messages,
-      temperature: 0.4,
+      messages: wireMessages,
+      temperature: req.temperature ?? 0.4,
     }),
+    signal: AbortSignal.timeout(60_000),
   });
 
   const raw = await resp.text();
   if (!resp.ok) {
-    throw new Error(`GPT 桥接调用失败 (HTTP ${resp.status}): ${raw.slice(0, 300)}`);
+    throw new Error(`AI 接口调用失败 (HTTP ${resp.status}): ${raw.slice(0, 300)}`);
   }
 
   const json = JSON.parse(raw) as {
@@ -105,7 +267,7 @@ export async function callGptChatCompletion(
 
   const reply = json.choices?.[0]?.message?.content?.trim();
   if (!reply) {
-    throw new Error("GPT 返回了空内容，请重试。");
+    throw new Error("AI 模型返回了空内容，请检查模型名称或稍后重试。");
   }
 
   return {
