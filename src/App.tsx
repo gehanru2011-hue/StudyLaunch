@@ -1425,23 +1425,7 @@ export function App() {
         onSelectDate={setSelectedDate}
         completedCount={completedTodayCount}
         totalStudyCount={actionableDayEvents.length}
-        sourceMeta={sourceMeta}
-        activeStudentName={activeStudent?.name}
-        currentUser={currentUser}
-        cloudSyncStatus={cloudSyncStatus}
-        manualSyncStatus={manualSyncStatus}
-        lastManualSyncAt={lastManualSyncAt}
-        syncingGoogleCal={syncingGoogleCal}
-        onManualSyncProgress={() => void handleManualSyncProgress()}
-        onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}
-        onConnectGoogleCalendar={() => void handleConnectGoogleCalendar()}
-        onSignInGoogle={() => void handleSignInGoogle()}
-        onSignOut={() => void signOutUser()}
         onJumpToNow={handleJumpToNow}
-        onOpenParentPortal={() => {
-          void syncProgressToParentPortalNow().finally(() => setViewMode("parent"));
-        }}
-        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       {authBannerError && (
@@ -1502,7 +1486,7 @@ export function App() {
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
           onFocus={handleSidebarMouseEnter}
-          className={`apple-sidebar-shell relative w-full shrink-0 lg:sticky lg:top-[136px] lg:z-30 lg:overflow-hidden ${
+          className={`apple-sidebar-shell relative w-full shrink-0 lg:sticky lg:top-[84px] lg:z-30 lg:overflow-hidden ${
             sidebarExpanded ? "lg:w-[420px]" : "lg:w-[76px]"
           }`}
         >
@@ -1598,6 +1582,22 @@ export function App() {
               onToggleComplete={handleToggleComplete}
               onImportIcsFile={(file) => void handleImportIcsFile(file)}
               onOpenAddTask={() => setAddTaskOpen(true)}
+              sourceMeta={sourceMeta}
+              activeStudentName={activeStudent?.name}
+              currentUser={currentUser}
+              cloudSyncStatus={cloudSyncStatus}
+              manualSyncStatus={manualSyncStatus}
+              lastManualSyncAt={lastManualSyncAt}
+              syncingGoogleCal={syncingGoogleCal}
+              onManualSyncProgress={() => void handleManualSyncProgress()}
+              onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}
+              onConnectGoogleCalendar={() => void handleConnectGoogleCalendar()}
+              onSignInGoogle={() => void handleSignInGoogle()}
+              onSignOut={() => void signOutUser()}
+              onOpenParentPortal={() => {
+                void syncProgressToParentPortalNow().finally(() => setViewMode("parent"));
+              }}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           </div>
         </aside>

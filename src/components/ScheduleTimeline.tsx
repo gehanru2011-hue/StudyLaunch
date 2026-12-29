@@ -1,20 +1,30 @@
 import { useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Calendar,
   CalendarOff,
+  Check,
   CheckCircle2,
   Circle,
+  Cloud,
   Eye,
   EyeOff,
+  LogOut,
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
   Sparkles,
   Upload,
+  Wand2,
 } from "lucide-react";
+import type { User } from "firebase/auth";
 import type {
   DisplayTimezone,
   FilterTab,
+  ScheduleSourceMeta,
   StudyEvent,
 } from "../types/study.js";
 import {
@@ -42,14 +52,22 @@ interface ScheduleTimelineProps {
   onToggleComplete: (eventId: string) => void;
   onImportIcsFile: (file: File) => void;
   onOpenAddTask: () => void;
+  // Moved from HeaderBar into Sidebar Quick Tools
+  sourceMeta: ScheduleSourceMeta;
+  activeStudentName?: string;
+  currentUser: User | null;
+  cloudSyncStatus: "idle" | "syncing" | "synced" | "error";
+  manualSyncStatus: "idle" | "syncing" | "success" | "error";
+  lastManualSyncAt: string | null;
+  syncingGoogleCal: boolean;
+  onManualSyncProgress: () => void;
+  onOpenScheduleBuilder: () => void;
+  onConnectGoogleCalendar: () => void;
+  onSignInGoogle: () => void;
+  onSignOut: () => void;
+  onOpenParentPortal: () => void;
+  onOpenSettings: () => void;
 }
-
-const FILTER_TABS: Array<{ id: FilterTab; label: string }> = [
-  { id: "all", label: "全部" },
-  { id: "study", label: "学科课" },
-  { id: "review", label: "复习消化" },
-  { id: "routine", label: "日常作息" },
-];
 
 export function ScheduleTimeline({
   selectedDate,
@@ -57,11 +75,9 @@ export function ScheduleTimeline({
   events,
   selectedEventId,
   timezone,
-  filterTab,
   showRoutines,
   isPinned,
   onTogglePin,
-  onFilterTabChange,
   onToggleShowRoutines,
   onSelectEvent,
   onLaunchDirectVideo,
@@ -69,6 +85,20 @@ export function ScheduleTimeline({
   onToggleComplete,
   onImportIcsFile,
   onOpenAddTask,
+  sourceMeta,
+  activeStudentName,
+  currentUser,
+  cloudSyncStatus,
+  manualSyncStatus,
+  lastManualSyncAt,
+  syncingGoogleCal,
+  onManualSyncProgress,
+  onOpenScheduleBuilder,
+  onConnectGoogleCalendar,
+  onSignInGoogle,
+  onSignOut,
+  onOpenParentPortal,
+  onOpenSettings,
 }: ScheduleTimelineProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -79,16 +109,6 @@ export function ScheduleTimeline({
   const isStudyEmptyDay = actionableEvents.length === 0;
 
   const visibleEvents = events.filter((event) => {
-    if (filterTab === "study") {
-      return event.category === "study" || event.category === "special";
-    }
-    if (filterTab === "review") {
-      return event.category === "review" || event.category === "practice";
-    }
-    if (filterTab === "routine") {
-      return event.category === "routine";
-    }
-    // "all" tab respects showRoutines toggle
     if (!showRoutines && event.category === "routine") {
       return false;
     }
@@ -163,26 +183,24 @@ export function ScheduleTimeline({
             )}
           </h2>
           <div className="flex items-center gap-1.5">
-            {filterTab === "all" && (
-              <button
-                type="button"
-                onClick={onToggleShowRoutines}
-                className="hig-hairline inline-flex items-center gap-1 rounded-full bg-[#F5F5F7]/85 px-2.5 py-1 text-xs font-medium text-[#515154] transition hover:bg-[#EBEBF0] hover:text-[#1D1D1F]"
-                aria-pressed={showRoutines}
-              >
-                {showRoutines ? (
-                  <>
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>显示作息</span>
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>隐藏作息</span>
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onToggleShowRoutines}
+              className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-xs font-medium text-[#515154] transition hover:bg-white hover:text-[#1D1D1F]"
+              aria-pressed={showRoutines}
+            >
+              {showRoutines ? (
+                <>
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>显示作息</span>
+                </>
+              ) : (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>隐藏作息</span>
+                </>
+              )}
+            </button>
             {onTogglePin && (
               <button
                 type="button"
@@ -196,7 +214,7 @@ export function ScheduleTimeline({
                 className={`hidden items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition lg:inline-flex ${
                   isPinned
                     ? "border border-[#0071E3]/35 bg-[#F0F7FF] text-[#0071E3]"
-                    : "hig-hairline bg-[#F5F5F7]/85 text-[#515154] hover:bg-[#EBEBF0] hover:text-[#1D1D1F]"
+                    : "hig-hairline bg-white/80 text-[#515154] hover:bg-white hover:text-[#1D1D1F]"
                 }`}
               >
                 {isPinned ? (
@@ -215,34 +233,148 @@ export function ScheduleTimeline({
           </div>
         </div>
 
-        {/* Apple Segmented Control Category Filter */}
-        <div
-          role="tablist"
-          aria-label="日程分类筛选"
-          className="hig-segmented mt-3.5 flex w-full flex-wrap"
-        >
-          {FILTER_TABS.map((tab) => {
-            const active = filterTab === tab.id;
-            return (
+        {/* Apple Liquid Glass Quick Tools (Moved from HeaderBar) */}
+        <div className="mt-3.5 space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            {/* Manual Sync Progress */}
+            <button
+              type="button"
+              disabled={manualSyncStatus === "syncing"}
+              onClick={onManualSyncProgress}
+              title={
+                lastManualSyncAt
+                  ? `上次手动同步：${new Date(lastManualSyncAt).toLocaleTimeString(
+                      "zh-CN",
+                      { hour12: false }
+                    )}`
+                  : "手动立即提交当前学习进度至云端与家长后台"
+              }
+              className={`hig-hairline inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-70 ${
+                manualSyncStatus === "success"
+                  ? "border-[#16A34A]/35 bg-[#F0FDF4] text-[#15803D]"
+                  : manualSyncStatus === "error"
+                  ? "border-[#DC2626]/35 bg-[#FEF2F2] text-[#B91C1C]"
+                  : "bg-white/85 text-[#0071E3] hover:bg-white hover:shadow-2xs"
+              }`}
+            >
+              {manualSyncStatus === "success" ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    manualSyncStatus === "syncing" ? "animate-spin" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="truncate">
+                {manualSyncStatus === "syncing"
+                  ? "同步中..."
+                  : manualSyncStatus === "success"
+                  ? "已同步"
+                  : manualSyncStatus === "error"
+                  ? "重试同步"
+                  : "同步进度"}
+              </span>
+            </button>
+
+            {/* AI Schedule Builder & Templates */}
+            <button
+              type="button"
+              onClick={onOpenScheduleBuilder}
+              title="AI 教材自动排课、提示词工坊、教材模板与多学生档案"
+              className="hig-hairline inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white/85 px-2.5 text-xs font-semibold text-[#1D1D1F] transition hover:border-[#0071E3]/35 hover:bg-white hover:text-[#0071E3] hover:shadow-2xs"
+            >
+              <Wand2 className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" aria-hidden="true" />
+              <span className="truncate">
+                {activeStudentName && activeStudentName !== "默认学生"
+                  ? `${activeStudentName} · AI排课`
+                  : "AI 排课·模板"}
+              </span>
+            </button>
+
+            {/* Google Calendar Sync */}
+            <button
+              type="button"
+              disabled={syncingGoogleCal}
+              onClick={onConnectGoogleCalendar}
+              title={`当前数据源：${sourceMeta.label}`}
+              className="hig-hairline inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white/85 px-2.5 text-xs font-medium text-[#1D1D1F] transition hover:bg-white hover:shadow-2xs disabled:opacity-50"
+            >
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" aria-hidden="true" />
+              <span className="truncate">
+                {syncingGoogleCal ? "同步日历中..." : "同步 Google 日历"}
+              </span>
+            </button>
+
+            {/* Parent Portal */}
+            <button
+              type="button"
+              onClick={onOpenParentPortal}
+              className="hig-hairline inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white/85 px-2.5 text-xs font-semibold text-[#1D1D1F] transition hover:border-[#0071E3]/35 hover:bg-white hover:text-[#0071E3] hover:shadow-2xs"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" aria-hidden="true" />
+              <span>后台管理</span>
+            </button>
+          </div>
+
+          {/* Account + Settings compact row */}
+          <div className="flex items-center gap-2">
+            {currentUser ? (
+              <div className="hig-hairline flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-white/85 pl-3 pr-1.5 text-xs">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Cloud
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      cloudSyncStatus === "error"
+                        ? "text-[#DC2626]"
+                        : cloudSyncStatus === "syncing"
+                        ? "animate-pulse text-[#0071E3]"
+                        : "text-[#16A34A]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-medium text-[#1D1D1F]">
+                    {currentUser.displayName || currentUser.email}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  aria-label="退出云端同步账号"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6E6E73] transition hover:bg-[#F5F5F7] hover:text-[#DC2626]"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
               <button
-                key={tab.id}
-                role="tab"
                 type="button"
-                aria-selected={active}
-                onClick={() => onFilterTabChange(tab.id)}
-                className="hig-segmented-item flex-1 text-center"
+                onClick={onSignInGoogle}
+                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1D1D1F] px-3 text-xs font-medium text-white transition hover:bg-[#3A3A3C]"
               >
-                {tab.label}
+                <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>云端保存进度</span>
               </button>
-            );
-          })}
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="打开应用设置"
+              title="应用设置"
+              className="hig-hairline inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-white/85 px-3 text-xs font-medium text-[#424245] transition hover:bg-white hover:text-[#1D1D1F] hover:shadow-2xs"
+            >
+              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>设置</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Timeline Content */}
       <div className="hig-scroll flex-1 space-y-3 overflow-y-auto px-5 py-4 lg:max-h-[calc(100vh-260px)]">
         {/* Empty Study Day Banner (e.g. 2027-01-10, 2027-01-11 with only routines) */}
-        {isStudyEmptyDay && filterTab !== "routine" && (
+        {isStudyEmptyDay && (
           <div className="rounded-xl border border-dashed border-[#D2D2D7] bg-[#FAFAFC] p-5 text-center">
             <CalendarOff
               className="mx-auto mb-2.5 h-8 w-8 text-[#86868B]"
