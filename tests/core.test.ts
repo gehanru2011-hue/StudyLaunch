@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import scheduleData from "../data/schedule.json";
 import type { StudyEvent } from "../src/types/study.js";
@@ -192,3 +194,18 @@ describe("AI textbook schedule local generator", () => {
     expect(generated.some((e) => e.title.includes("苏教版"))).toBe(true);
   });
 });
+
+describe("Sign in with ChatGPT OAuth non-downgrade guard", () => {
+  it("preserves official ChatGPT OAuth PKCE flow and exports in chatgptPlanService.ts", () => {
+    const src = readFileSync(
+      path.join(process.cwd(), "server/chatgptPlanService.ts"),
+      "utf-8"
+    );
+    expect(src).toContain("auth.openai.com");
+    expect(src).toContain("chatgpt.tokens.use.direct");
+    expect(src).toContain("export async function beginChatGptPlanSignIn");
+    expect(src).toContain("export async function completeChatGptPlanSignIn");
+    expect(src).toContain("export async function callChatGptPlanResponses");
+  });
+});
+

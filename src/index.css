@@ -12,16 +12,33 @@
     --hig-bg-secondary: #fafafa;
     --hig-label-primary: #1d1d1f;
     --hig-label-secondary: #6e6e73;
-    --hig-separator: rgba(60, 60, 67, 0.14);
+    --hig-separator: rgba(60, 60, 67, 0.12);
     --hig-separator-opaque: #e5e5ea;
     --hig-accent: #0071e3;
-    --hig-accent-hover: #0062c4;
+    --hig-accent-hover: #0077ed;
     --hig-hairline: 1px;
-    --hig-radius-panel: 18px;
-    --hig-radius-card: 13px;
+    --hig-radius-panel: 20px;
+    --hig-radius-card: 16px;
     --hig-radius-control: 10px;
     --apple-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --apple-ease-snappy: cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+
+  html,
+  body {
+    background-color: var(--hig-bg-grouped);
+    color: var(--hig-label-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  body {
+    background-image:
+      radial-gradient(1200px 420px at 50% -120px, rgba(0, 113, 227, 0.055), transparent 70%),
+      radial-gradient(900px 360px at 88% 0%, rgba(99, 102, 241, 0.035), transparent 65%);
+    background-attachment: fixed;
   }
 
   /* High-DPI / Retina Hairline Borders (Apple HIG 0.5pt physical hairline on 2x/3x displays) */
@@ -38,7 +55,7 @@
   }
 
   button:not(:disabled):active {
-    transform: scale(0.98);
+    transform: scale(0.975);
   }
 
   :focus-visible {
@@ -61,17 +78,110 @@
 }
 
 .hig-glass {
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: saturate(190%) blur(24px);
+  -webkit-backdrop-filter: saturate(190%) blur(24px);
+  box-shadow: inset 0 -0.5px 0 rgba(0, 0, 0, 0.05), 0 1px 12px rgba(0, 0, 0, 0.03);
 }
 
 .hig-panel {
   border: var(--hig-hairline) solid var(--hig-separator);
   border-radius: var(--hig-radius-panel);
   background: var(--hig-bg-elevated);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.03);
-  transition: box-shadow 260ms var(--apple-ease), border-color 220ms var(--apple-ease);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 10px 30px -10px rgba(0, 0, 0, 0.06);
+  transition: box-shadow 280ms var(--apple-ease), border-color 220ms var(--apple-ease);
+}
+
+.hig-card {
+  border: var(--hig-hairline) solid var(--hig-separator);
+  border-radius: var(--hig-radius-card);
+  background: var(--hig-bg-elevated);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+  transition:
+    transform 240ms var(--apple-ease),
+    box-shadow 240ms var(--apple-ease),
+    border-color 200ms var(--apple-ease),
+    background-color 200ms var(--apple-ease);
+}
+
+.hig-card:hover {
+  box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.08);
+}
+
+/* Apple macOS / iOS Segmented Control */
+.hig-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: rgba(118, 118, 128, 0.1);
+}
+
+.hig-segmented-item {
+  border-radius: 9999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #515154;
+  transition:
+    background-color 200ms var(--apple-ease),
+    color 200ms var(--apple-ease),
+    box-shadow 200ms var(--apple-ease);
+}
+
+.hig-segmented-item:hover:not([aria-selected="true"]) {
+  color: #1d1d1f;
+}
+
+.hig-segmented-item[aria-selected="true"] {
+  background: #ffffff;
+  color: #1d1d1f;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+/* Apple Primary Blue Pill Button */
+.hig-pill-primary {
+  background: linear-gradient(180deg, #0a84ff 0%, #0071e3 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 4px 14px -2px rgba(0, 113, 227, 0.36);
+  transition:
+    transform 180ms var(--apple-ease),
+    box-shadow 220ms var(--apple-ease),
+    filter 180ms var(--apple-ease);
+}
+
+.hig-pill-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 18px -2px rgba(0, 113, 227, 0.44);
+}
+
+/* Apple Shimmer Skeleton */
+@keyframes higShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.hig-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(229, 229, 234, 0.55) 25%,
+    rgba(245, 245, 247, 0.95) 50%,
+    rgba(229, 229, 234, 0.55) 75%
+  );
+  background-size: 200% 100%;
+  animation: higShimmer 1.6s linear infinite;
 }
 
 .hig-touch-target {
@@ -107,7 +217,7 @@
 /* Subtle Apple-style scrollbars */
 .hig-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(60, 60, 67, 0.22) transparent;
+  scrollbar-color: rgba(60, 60, 67, 0.2) transparent;
 }
 
 .hig-scroll::-webkit-scrollbar {
@@ -116,8 +226,12 @@
 }
 
 .hig-scroll::-webkit-scrollbar-thumb {
-  background: rgba(60, 60, 67, 0.22);
+  background: rgba(60, 60, 67, 0.2);
   border-radius: 9999px;
+}
+
+.hig-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(60, 60, 67, 0.34);
 }
 
 .hig-scroll::-webkit-scrollbar-track {
@@ -133,7 +247,7 @@ dialog:modal {
   border-radius: var(--hig-radius-panel);
   background: var(--hig-bg-elevated);
   color: var(--hig-label-primary);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 28px 70px -12px rgba(0, 0, 0, 0.22);
   max-width: min(92vw, 580px);
   width: 100%;
   max-height: 88vh;
@@ -141,9 +255,9 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background-color: rgba(15, 23, 42, 0.36);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background-color: rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   overflow: hidden;
   overscroll-behavior: contain;
 }

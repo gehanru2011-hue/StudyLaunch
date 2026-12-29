@@ -104,12 +104,12 @@ export function LearningPackPanel({
     return (
       <section
         aria-label="Gemini 智能检索学习直达包"
-        className="flex min-h-[540px] flex-col items-center justify-center rounded-2xl border border-[#E5E5EA] bg-white p-8 text-center shadow-xs"
+        className="hig-panel flex min-h-[540px] flex-col items-center justify-center p-10 text-center"
       >
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0F7FF] text-[#0071E3]">
+        <div className="flex h-14 w-14 items-center justify-center rounded-[16px] bg-gradient-to-b from-[#F0F7FF] to-[#E1F0FF] text-[#0071E3] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
           <BookOpen className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="mt-4 text-base font-semibold text-[#1D1D1F]">
+        <h2 className="mt-4 text-base font-semibold tracking-[-0.015em] text-[#1D1D1F]">
           点击左侧任意学习任务开启直达学习
         </h2>
         <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#6E6E73]">
@@ -133,14 +133,14 @@ export function LearningPackPanel({
   return (
     <section
       aria-label="Gemini 智能检索学习直达包"
-      className="flex flex-col rounded-2xl border border-[#E5E5EA] bg-white shadow-xs"
+      className="hig-panel flex flex-col overflow-hidden"
     >
       {/* Top Header */}
-      <div className="border-b border-[#F2F2F7] px-6 pt-5 pb-4">
+      <div className="hig-hairline-b px-6 pt-5 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#1D1D1F]">
+            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
               {isSpecial
                 ? "特殊活动 · 专属外部直达"
                 : "Gemini 智能检索 · 学习直达包"}
@@ -152,7 +152,7 @@ export function LearningPackPanel({
               type="button"
               disabled={loading}
               onClick={onRefresh}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E5EA] bg-[#FAFAFC] px-3 py-1 text-xs font-medium text-[#424245] transition hover:border-[#0071E3]/40 hover:text-[#0071E3] disabled:opacity-50"
+              className="hig-hairline inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7]/85 px-3.5 py-1.5 text-xs font-medium text-[#424245] transition hover:border-[#0071E3]/40 hover:bg-[#F0F7FF] hover:text-[#0071E3] disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -171,7 +171,7 @@ export function LearningPackPanel({
             <span aria-hidden="true">{visual.emoji}</span>
             {visual.label}
           </span>
-          <h3 className="text-base font-bold tracking-tight text-[#1D1D1F]">
+          <h3 className="text-lg font-semibold tracking-[-0.02em] text-[#1D1D1F]">
             {event.title}
           </h3>
           <span
@@ -197,18 +197,18 @@ export function LearningPackPanel({
         {/* Loading Skeleton */}
         {loading && (
           <div className="space-y-4" aria-live="polite" aria-busy="true">
-            <div className="rounded-xl border border-[#D6E8FF] bg-[#F4F9FF] p-6">
-              <div className="mx-auto h-4 w-48 animate-pulse rounded bg-[#D6E8FF]" />
-              <div className="mx-auto mt-3 h-10 w-72 animate-pulse rounded-lg bg-[#0071E3]/25" />
-              <p className="mt-3 text-center text-xs text-[#005BB5]">
+            <div className="rounded-2xl border border-[#D6E8FF] bg-gradient-to-b from-[#F5F9FF] to-[#EBF4FF] p-6">
+              <div className="hig-shimmer mx-auto h-4 w-48 rounded-full" />
+              <div className="hig-shimmer mx-auto mt-3.5 h-11 w-72 rounded-full" />
+              <p className="mt-3.5 text-center text-xs text-[#005BB5]">
                 正在调用 Gemini + Google Search Grounding 检索权威学习资源与核心考点...
               </p>
             </div>
-            <div className="space-y-2.5 rounded-xl border border-[#EFEFF4] p-4">
-              <div className="h-4 w-40 animate-pulse rounded bg-[#EFEFF4]" />
-              <div className="h-3 w-full animate-pulse rounded bg-[#F5F5F7]" />
-              <div className="h-3 w-5/6 animate-pulse rounded bg-[#F5F5F7]" />
-              <div className="h-3 w-4/6 animate-pulse rounded bg-[#F5F5F7]" />
+            <div className="hig-hairline space-y-2.5 rounded-2xl bg-[#FAFAFC] p-5">
+              <div className="hig-shimmer h-4 w-40 rounded-full" />
+              <div className="hig-shimmer h-3 w-full rounded-full" />
+              <div className="hig-shimmer h-3 w-5/6 rounded-full" />
+              <div className="hig-shimmer h-3 w-4/6 rounded-full" />
             </div>
           </div>
         )}
@@ -217,7 +217,7 @@ export function LearningPackPanel({
         {!loading && error && (
           <div
             role="alert"
-            className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B]"
+            className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B]"
           >
             <div className="flex items-start gap-2.5">
               <AlertTriangle
@@ -231,14 +231,14 @@ export function LearningPackPanel({
                   <button
                     type="button"
                     onClick={onRefresh}
-                    className="rounded-lg bg-[#DC2626] px-3 py-1.5 font-medium text-white transition hover:bg-[#B91C1C]"
+                    className="rounded-full bg-[#DC2626] px-3.5 py-1.5 font-medium text-white transition hover:bg-[#B91C1C]"
                   >
                     重试实时检索
                   </button>
                   <button
                     type="button"
                     onClick={onOpenSettings}
-                    className="rounded-lg border border-[#FCA5A5] bg-white px-3 py-1.5 font-medium text-[#991B1B] transition hover:bg-[#FEE2E2]"
+                    className="rounded-full border border-[#FCA5A5] bg-white px-3.5 py-1.5 font-medium text-[#991B1B] transition hover:bg-[#FEE2E2]"
                   >
                     在设置中配置会话密钥
                   </button>
@@ -246,7 +246,7 @@ export function LearningPackPanel({
                     <button
                       type="button"
                       onClick={onUseFallback}
-                      className="rounded-lg border border-[#D2D2D7] bg-white px-3 py-1.5 font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
+                      className="rounded-full border border-[#D2D2D7] bg-white px-3.5 py-1.5 font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
                     >
                       使用离线站内检索包
                     </button>
@@ -262,8 +262,8 @@ export function LearningPackPanel({
           <>
             {/* Hero Primary Launch CTA: Direct Bilibili Video (GPT + Reputed Creator) */}
             {!isSpecial ? (
-              <div className="rounded-2xl border border-[#CFE3FF] bg-gradient-to-b from-[#F4F9FF] to-[#EBF4FF] px-5 py-5 text-center">
-                <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold text-[#1D1D1F]">
+              <div className="rounded-[18px] border border-[#0071E3]/15 bg-gradient-to-b from-[#F5FAFF] via-[#EEF6FF] to-[#E6F2FF] px-6 py-6 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+                <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
                   <Rocket className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
                   <span>
                     {biliPick
@@ -271,12 +271,12 @@ export function LearningPackPanel({
                       : "一键直达 B 站口碑 UP 主视频播放页"}
                   </span>
                   {biliPick?.bestVideo.isReputedCreator && (
-                    <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#92400E]">
+                    <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
                       口碑 UP 主
                     </span>
                   )}
                   {biliPick && (
-                    <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#047857]">
+                    <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-semibold text-[#047857]">
                       {biliPick.selectedBy === "gpt"
                         ? `GPT 优选 (${biliPick.gptModel || "ChatGPT"})`
                         : "口碑排序直链"}
@@ -284,11 +284,11 @@ export function LearningPackPanel({
                   )}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => onLaunchDirectVideo(event)}
-                    className="inline-flex max-w-full items-center justify-center gap-2 rounded-xl bg-[#0071E3] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0062C4]"
+                    className="hig-pill-primary inline-flex max-w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold"
                   >
                     <span className="truncate">
                       {biliLoading
@@ -304,7 +304,7 @@ export function LearningPackPanel({
                     disabled={biliLoading}
                     onClick={onRefreshBiliPick}
                     title="重新让 GPT 从真实 B 站候选中优选视频"
-                    className="hig-hairline inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2.5 text-xs font-medium text-[#424245] transition hover:bg-[#F5F5F7] disabled:opacity-50"
+                    className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white/90 px-3.5 py-2.5 text-xs font-medium text-[#424245] shadow-2xs transition hover:bg-white disabled:opacity-50"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${biliLoading ? "animate-spin" : ""}`}
@@ -418,7 +418,7 @@ export function LearningPackPanel({
             )}
 
             {/* Focus Timer & Gentle Silent Tab-Switch Counter */}
-            <div className="hig-hairline flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAFAFC] px-4 py-3">
+            <div className="hig-hairline flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F5F5F7]/75 px-4 py-3.5">
               <div>
                 <div className="flex items-center gap-2">
                   <Timer
@@ -434,7 +434,7 @@ export function LearningPackPanel({
                     {formatHhMmSs(focusRecord.focusSec)}
                   </span>
                   {isTimerRunning && (
-                    <span className="rounded-full bg-[#EBF4FF] px-2 py-0.5 text-[10px] font-medium text-[#005BB5]">
+                    <span className="rounded-full bg-[#EBF4FF] px-2 py-0.5 text-[10px] font-semibold text-[#005BB5]">
                       计时中
                     </span>
                   )}
@@ -453,10 +453,10 @@ export function LearningPackPanel({
                 <button
                   type="button"
                   onClick={onToggleTimer}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition ${
                     isTimerRunning
                       ? "bg-[#1D1D1F] hover:bg-[#3A3A3C]"
-                      : "bg-[#0071E3] hover:bg-[#0062C4]"
+                      : "hig-pill-primary"
                   }`}
                 >
                   {isTimerRunning ? (
@@ -474,7 +474,7 @@ export function LearningPackPanel({
                 <button
                   type="button"
                   onClick={onEnterZen}
-                  className="hig-hairline inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F2F2F7]"
+                  className="hig-hairline inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-[#1D1D1F] shadow-2xs transition hover:bg-[#F5F5F7]"
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>沉浸空间</span>
@@ -484,10 +484,10 @@ export function LearningPackPanel({
                     type="button"
                     onClick={onToggleScreenCapture}
                     title="需本人手动同意浏览器屏幕共享弹窗，切屏时截取压缩缩略图供家长后台查看，浏览器顶部全程提示且随时可停"
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                       screenCaptureActive
                         ? "border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
-                        : "hig-hairline bg-white text-[#515154] hover:bg-[#F2F2F7]"
+                        : "hig-hairline bg-white text-[#515154] shadow-2xs hover:bg-[#F5F5F7]"
                     }`}
                   >
                     <Camera className="h-3.5 w-3.5" aria-hidden="true" />
@@ -498,8 +498,8 @@ export function LearningPackPanel({
             </div>
 
             {/* Core Concept Insights */}
-            <div className="rounded-xl border border-[#E5E5EA] bg-[#FAFAFC] p-4">
-              <h4 className="flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
+            <div className="hig-hairline rounded-2xl bg-[#FAFAFC] p-4.5">
+              <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
                 <Pin className="h-4 w-4 text-[#E11D48]" aria-hidden="true" />
                 <span>
                   {isSpecial
@@ -507,9 +507,9 @@ export function LearningPackPanel({
                     : "Gemini 检索核心考点 (Core Concept Insights)"}
                 </span>
               </h4>
-              <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#3A3A3C]">
+              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[#3A3A3C]">
                 {summaryLines.map((line, i) => (
-                  <li key={i} className="flex items-start gap-2">
+                  <li key={i} className="flex items-start gap-2.5">
                     <span
                       className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0071E3]"
                       aria-hidden="true"
@@ -521,13 +521,13 @@ export function LearningPackPanel({
             </div>
 
             {/* Direct Resources List */}
-            <div className="rounded-xl border border-[#E5E5EA] bg-white p-4">
+            <div className="hig-card p-4.5">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
+                <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
                   <Link2 className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
                   <span>权威跳转资源 (点击直达学习)</span>
                 </h4>
-                <span className="text-[11px] text-[#6E6E73]">
+                <span className="text-[11px] text-[#86868B]">
                   共 {pack.directResources.length} 项
                 </span>
               </div>
@@ -563,7 +563,7 @@ export function LearningPackPanel({
                   return (
                     <li
                       key={`${res.url}-${idx}`}
-                      className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -594,7 +594,7 @@ export function LearningPackPanel({
                         href={res.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0062C4]"
+                        className="inline-flex shrink-0 items-center justify-center gap-1 rounded-full bg-[#0071E3] px-3.5 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-[#0077ED]"
                       >
                         <span>
                           {res.sourceType === "grounded_verified"
@@ -610,9 +610,9 @@ export function LearningPackPanel({
             </div>
 
             {/* Practice Checklist */}
-            <div className="rounded-xl border border-[#E5E5EA] bg-white p-4">
+            <div className="hig-card p-4.5">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
+                <h4 className="flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F]">
                   <CheckCircle2
                     className="h-4 w-4 text-[#16A34A]"
                     aria-hidden="true"
@@ -622,7 +622,7 @@ export function LearningPackPanel({
                 <button
                   type="button"
                   onClick={() => onToggleComplete(event.id)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
                     event.completed
                       ? "bg-[#ECFDF5] text-[#047857]"
                       : "bg-[#F5F5F7] text-[#424245] hover:bg-[#E5E5EA]"
@@ -632,12 +632,12 @@ export function LearningPackPanel({
                 </button>
               </div>
 
-              <ul className="mt-3 space-y-2">
+              <ul className="mt-3 space-y-1.5">
                 {pack.practiceChecklist.map((item, idx) => {
                   const checked = Boolean(checkedItems[idx]);
                   return (
                     <li key={idx}>
-                      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-xs transition hover:bg-[#F5F5F7]">
+                      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl px-2.5 py-2 text-xs transition hover:bg-[#F5F5F7]">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -668,7 +668,7 @@ export function LearningPackPanel({
                 {pack.searchQueries.map((q, i) => (
                   <span
                     key={i}
-                    className="rounded-md bg-[#F2F2F7] px-2 py-0.5 text-[#424245]"
+                    className="rounded-full bg-[#F2F2F7] px-2.5 py-0.5 text-[#424245]"
                   >
                     {q}
                   </span>
@@ -692,7 +692,7 @@ export function LearningPackPanel({
       </div>
 
       {/* Footer Metadata Bar */}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F2F7] px-6 py-3 text-[11px] text-[#6E6E73]">
+      <footer className="hig-hairline-t flex flex-wrap items-center justify-between gap-2 bg-[#FAFAFC]/80 px-6 py-3 text-[11px] text-[#86868B]">
         <span>
           检索机制：
           {isSpecial

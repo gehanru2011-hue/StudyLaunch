@@ -114,19 +114,19 @@ export function HeaderBar({
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         {/* Left: Brand */}
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1D1D1F] text-white shadow-xs">
+          <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#2C2C2E] to-[#1D1D1F] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_3px_10px_-2px_rgba(0,0,0,0.28)]">
             <GraduationCap className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-semibold tracking-tight text-[#1D1D1F]">
+              <h1 className="text-[15px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
                 StudyLaunch
               </h1>
-              <span className="hidden text-xs text-[#6E6E73] sm:inline">
+              <span className="hidden text-xs font-normal text-[#6E6E73] sm:inline">
                 · 日历驱动学习导航系统
               </span>
             </div>
-            <p className="text-[11px] text-[#6E6E73]">
+            <p className="text-[11px] tracking-[-0.01em] text-[#86868B]">
               Apple HIG 规范 · 云端自动继续 · AI 讲课桥接
             </p>
           </div>
@@ -134,13 +134,13 @@ export function HeaderBar({
 
         {/* Center: Date Switcher, Jump-to-Now & Timezone */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="hig-hairline flex items-center rounded-full bg-[#F5F5F7] px-1 py-0.5">
+          <div className="hig-hairline flex items-center rounded-full bg-[#F5F5F7]/90 px-1 py-0.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]">
             <button
               type="button"
               disabled={!canPrev}
               onClick={() => canPrev && onSelectDate(availableDates[idx - 1])}
               aria-label="前一天"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[#1D1D1F] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[#1D1D1F] transition hover:bg-white hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -152,7 +152,7 @@ export function HeaderBar({
               id="date-selector"
               value={selectedDate}
               onChange={(e) => onSelectDate(e.target.value)}
-              className="h-9 bg-transparent px-2 text-sm font-medium text-[#1D1D1F] focus:outline-none"
+              className="h-9 bg-transparent px-2 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F] focus:outline-none"
             >
               {availableDates.map((d) => (
                 <option key={d} value={d}>
@@ -162,7 +162,7 @@ export function HeaderBar({
             </select>
 
             {dayLabel && (
-              <span className="hidden rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[#0071E3] shadow-2xs md:inline-block">
+              <span className="hidden rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#0071E3] shadow-[0_1px_2px_rgba(0,0,0,0.06)] md:inline-block">
                 {dayLabel}
               </span>
             )}
@@ -172,7 +172,7 @@ export function HeaderBar({
               disabled={!canNext}
               onClick={() => canNext && onSelectDate(availableDates[idx + 1])}
               aria-label="后一天"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[#1D1D1F] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[#1D1D1F] transition hover:bg-white hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -182,7 +182,7 @@ export function HeaderBar({
             type="button"
             onClick={onJumpToNow}
             title="按当前北京时间自动定位正在进行或下一节待学课程"
-            className="hig-hairline hig-touch-target inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-[#0071E3] transition hover:bg-[#F0F7FF]"
+            className="hig-hairline hig-touch-target inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 text-xs font-semibold text-[#0071E3] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[#0071E3]/35 hover:bg-[#F0F7FF]"
           >
             <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             <span>按当下进度继续</span>
@@ -195,7 +195,7 @@ export function HeaderBar({
             id="timezone-selector"
             value={timezone}
             onChange={(e) => onTimezoneChange(e.target.value as DisplayTimezone)}
-            className="hig-hairline hig-touch-target rounded-full bg-white px-3 text-xs font-medium text-[#424245] transition hover:border-[#C7C7CC]"
+            className="hig-hairline hig-touch-target rounded-full bg-white/95 px-3 text-xs font-medium text-[#424245] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[#C7C7CC]"
           >
             {TIMEZONE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -209,7 +209,7 @@ export function HeaderBar({
         <div className="flex flex-wrap items-center gap-2">
           {/* Today's progress pill */}
           <div
-            className="hig-hairline flex h-11 items-center gap-2 rounded-full bg-[#FAFAFC] px-3.5 text-xs font-medium text-[#1D1D1F]"
+            className="hig-hairline flex h-11 items-center gap-2 rounded-full bg-[#FAFAFC]/95 px-3.5 text-xs font-medium text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
             title="当前日期可学习任务打卡进度"
           >
             <svg className="h-5 w-5 -rotate-90" viewBox="0 0 24 24" aria-hidden="true">
@@ -231,9 +231,10 @@ export function HeaderBar({
                 strokeLinecap="round"
                 strokeDasharray={circumference}
                 strokeDashoffset={dashOffset}
+                className="transition-[stroke-dashoffset] duration-500 ease-out"
               />
             </svg>
-            <span>
+            <span className="tabular-nums">
               <strong>{percent}%</strong>{" "}
               <span className="text-[#6E6E73]">
                 ({completedCount}/{totalStudyCount})

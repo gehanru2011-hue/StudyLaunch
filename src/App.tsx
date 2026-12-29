@@ -92,7 +92,7 @@ function getDefaultSnapshotEvents(): StudyEvent[] {
 function getDefaultSourceMeta(): ScheduleSourceMeta {
   return {
     type: "snapshot",
-    label: `公开示例课表 (${defaultScheduleData.events.length} 节)`,
+    label: `已同步 Google 日历课表 (${defaultScheduleData.events.length} 节)`,
     updatedAt: new Date().toISOString(),
     eventCount: defaultScheduleData.events.length,
   };
@@ -1488,7 +1488,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="hig-fade-up fixed right-5 bottom-5 z-40 max-w-sm rounded-xl border border-[#1D1D1F]/10 bg-[#1D1D1F] px-4 py-3 text-xs font-medium text-white shadow-lg"
+          className="hig-fade-up fixed right-5 bottom-5 z-40 max-w-sm rounded-full border border-white/15 bg-[#1D1D1F]/88 px-5 py-3 text-xs font-medium text-white shadow-[0_16px_40px_-8px_rgba(0,0,0,0.35)] backdrop-blur-xl"
         >
           {toast}
         </div>
@@ -1510,9 +1510,9 @@ export function App() {
             <div
               onClick={() => setSidebarHovered(true)}
               title="鼠标移入或点击自动展开今日日历"
-              className="hig-glass hig-hairline hidden cursor-pointer flex-col items-center gap-3 rounded-2xl py-4 shadow-xs transition hover:border-[#0071E3]/40 hover:shadow-md lg:flex"
+              className="hig-glass hig-hairline hidden cursor-pointer flex-col items-center gap-3 rounded-[20px] py-4 shadow-[0_8px_28px_-10px_rgba(0,0,0,0.1)] transition hover:border-[#0071E3]/40 hover:shadow-[0_12px_32px_-10px_rgba(0,113,227,0.18)] lg:flex"
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#0A84FF]/15 to-[#0071E3]/10 text-[#0071E3]">
                 <Calendar className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="text-center leading-tight">

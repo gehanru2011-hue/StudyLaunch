@@ -137,15 +137,15 @@ export function ScheduleTimeline({
       }}
       onDragLeave={() => setIsDragging(false)}
       onDrop={handleDrop}
-      className={`relative flex flex-col rounded-2xl border bg-white shadow-xs transition ${
+      className={`hig-panel relative flex flex-col transition ${
         isDragging
-          ? "border-2 border-dashed border-[#0071E3] bg-[#F0F7FF]"
-          : "border-[#E5E5EA]"
+          ? "!border-2 !border-dashed !border-[#0071E3] !bg-[#F0F7FF]"
+          : ""
       }`}
     >
       {/* Drag overlay */}
       {isDragging && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center rounded-2xl bg-[#0071E3]/10 backdrop-blur-[1px]">
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center rounded-[20px] bg-[#0071E3]/10 backdrop-blur-[2px]">
           <Upload className="mb-2 h-8 w-8 text-[#0071E3]" aria-hidden="true" />
           <p className="text-sm font-semibold text-[#005BB5]">
             松开即可解析并导入 .ics 日历文件
@@ -154,12 +154,12 @@ export function ScheduleTimeline({
       )}
 
       {/* Panel header */}
-      <div className="border-b border-[#F2F2F7] px-5 pt-5 pb-4">
+      <div className="hig-hairline-b px-5 pt-5 pb-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-[#1D1D1F]">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
             📅 今日学习日程{" "}
             {dayLabel && (
-              <span className="font-normal text-[#6E6E73]">({dayLabel})</span>
+              <span className="font-normal text-[#86868B]">({dayLabel})</span>
             )}
           </h2>
           <div className="flex items-center gap-1.5">
@@ -167,7 +167,7 @@ export function ScheduleTimeline({
               <button
                 type="button"
                 onClick={onToggleShowRoutines}
-                className="inline-flex items-center gap-1 rounded-full border border-[#E5E5EA] bg-[#FAFAFC] px-2.5 py-1 text-xs font-medium text-[#515154] transition hover:border-[#C7C7CC]"
+                className="hig-hairline inline-flex items-center gap-1 rounded-full bg-[#F5F5F7]/85 px-2.5 py-1 text-xs font-medium text-[#515154] transition hover:bg-[#EBEBF0] hover:text-[#1D1D1F]"
                 aria-pressed={showRoutines}
               >
                 {showRoutines ? (
@@ -193,10 +193,10 @@ export function ScheduleTimeline({
                     : "当前为自动折叠模式（鼠标移开自动收起），点击可固定侧边栏"
                 }
                 aria-pressed={Boolean(isPinned)}
-                className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition lg:inline-flex ${
+                className={`hidden items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition lg:inline-flex ${
                   isPinned
-                    ? "border-[#0071E3]/40 bg-[#F0F7FF] text-[#0071E3]"
-                    : "border-[#E5E5EA] bg-[#FAFAFC] text-[#515154] hover:border-[#C7C7CC]"
+                    ? "border border-[#0071E3]/35 bg-[#F0F7FF] text-[#0071E3]"
+                    : "hig-hairline bg-[#F5F5F7]/85 text-[#515154] hover:bg-[#EBEBF0] hover:text-[#1D1D1F]"
                 }`}
               >
                 {isPinned ? (
@@ -215,11 +215,11 @@ export function ScheduleTimeline({
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
+        {/* Apple Segmented Control Category Filter */}
         <div
           role="tablist"
           aria-label="日程分类筛选"
-          className="mt-3 flex flex-wrap gap-1.5"
+          className="hig-segmented mt-3.5 flex w-full flex-wrap"
         >
           {FILTER_TABS.map((tab) => {
             const active = filterTab === tab.id;
@@ -230,11 +230,7 @@ export function ScheduleTimeline({
                 type="button"
                 aria-selected={active}
                 onClick={() => onFilterTabChange(tab.id)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  active
-                    ? "bg-[#1D1D1F] text-white"
-                    : "bg-[#F5F5F7] text-[#515154] hover:bg-[#E5E5EA]"
-                }`}
+                className="hig-segmented-item flex-1 text-center"
               >
                 {tab.label}
               </button>
@@ -353,25 +349,25 @@ export function ScheduleTimeline({
               {/* Study / Practice / Review / Special Card */}
               <article
                 onClick={() => onSelectEvent(event)}
-                className={`group cursor-pointer rounded-xl border border-l-4 p-3.5 transition ${
+                className={`group cursor-pointer rounded-2xl border border-l-[3.5px] p-4 transition-all duration-200 ${
                   visual.accentBorder
                 } ${
                   isSelected
-                    ? "border-[#0071E3] bg-[#F8FBFF] shadow-sm ring-1 ring-[#0071E3]/25"
-                    : "border-[#E5E5EA] bg-white hover:border-[#C7C7CC] hover:shadow-xs"
+                    ? "border-[#0071E3]/60 bg-[#F6FAFF] shadow-[0_6px_20px_-8px_rgba(0,113,227,0.28)] ring-1 ring-[#0071E3]/20"
+                    : "border-[#E5E5EA]/90 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.025)] hover:-translate-y-[1px] hover:border-[#D2D2D7] hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.1)]"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${visual.badgeBg} ${visual.badgeText}`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${visual.badgeBg} ${visual.badgeText}`}
                       >
                         <span aria-hidden="true">{visual.emoji}</span>
                         {visual.label}
                       </span>
                       {event.category === "special" && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-[#4F46E5] px-1.5 py-0.5 text-[10px] font-medium text-white">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#4F46E5] px-2 py-0.5 text-[10px] font-medium text-white">
                           <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                           专属直达
                         </span>
@@ -379,7 +375,7 @@ export function ScheduleTimeline({
                     </div>
 
                     <h3
-                      className={`mt-1.5 text-sm font-semibold leading-snug ${
+                      className={`mt-1.5 text-sm font-semibold leading-snug tracking-[-0.01em] ${
                         event.completed
                           ? "text-[#86868B] line-through"
                           : "text-[#1D1D1F]"
@@ -393,7 +389,7 @@ export function ScheduleTimeline({
                   </div>
 
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${status.className}`}
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${status.className}`}
                   >
                     {status.label}
                   </span>
@@ -408,10 +404,10 @@ export function ScheduleTimeline({
                       onSelectEvent(event);
                       onLaunchDirectVideo(event);
                     }}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition ${
                       isSelected
-                        ? "bg-[#0071E3] text-white hover:bg-[#0062C4]"
-                        : "border border-[#E5E5EA] bg-[#FAFAFC] text-[#1D1D1F] hover:border-[#0071E3]/40 hover:bg-[#F0F7FF] hover:text-[#0071E3]"
+                        ? "hig-pill-primary"
+                        : "hig-hairline bg-[#F5F5F7]/85 text-[#1D1D1F] hover:border-[#0071E3]/40 hover:bg-[#F0F7FF] hover:text-[#0071E3]"
                     }`}
                   >
                     <span>
@@ -436,7 +432,7 @@ export function ScheduleTimeline({
                         ? "点击可取消本次打卡（后台将实时同步）"
                         : "点击确认完成打卡（后台将实时同步）"
                     }
-                    className={`group/chk inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                    className={`group/chk inline-flex items-center gap-1 rounded-full border px-3 py-2 text-xs font-medium transition ${
                       event.completed
                         ? "border-[#10B981]/30 bg-[#ECFDF5] text-[#047857] hover:border-[#FCA5A5] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                         : "border-[#E5E5EA] bg-white text-[#515154] hover:border-[#10B981]/40 hover:bg-[#ECFDF5]/60 hover:text-[#047857]"
@@ -462,7 +458,7 @@ export function ScheduleTimeline({
       </div>
 
       {/* Bottom Footer Actions */}
-      <div className="grid grid-cols-2 gap-2.5 border-t border-[#F2F2F7] px-5 py-3.5">
+      <div className="hig-hairline-t grid grid-cols-2 gap-2.5 px-5 py-3.5">
         <input
           ref={fileInputRef}
           type="file"
@@ -479,7 +475,7 @@ export function ScheduleTimeline({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E5EA] bg-white px-3 py-2 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
+          className="hig-hairline inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-medium text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:bg-[#F5F5F7]"
         >
           <Upload className="h-3.5 w-3.5 text-[#515154]" aria-hidden="true" />
           导入 .ics 日历
@@ -487,7 +483,7 @@ export function ScheduleTimeline({
         <button
           type="button"
           onClick={onOpenAddTask}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E5EA] bg-white px-3 py-2 text-xs font-medium text-[#1D1D1F] transition hover:bg-[#F5F5F7]"
+          className="hig-hairline inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-medium text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:bg-[#F5F5F7]"
         >
           <Plus className="h-3.5 w-3.5 text-[#515154]" aria-hidden="true" />
           手动添加任务
