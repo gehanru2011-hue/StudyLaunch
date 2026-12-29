@@ -1495,17 +1495,14 @@ export function App() {
       )}
 
       <main className="mx-auto flex max-w-[1440px] flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row lg:items-start">
-        {/* Desktop spacer reserving space for the fixed 76px Liquid Glass rail */}
-        <div className="hidden shrink-0 lg:block lg:w-[76px]" aria-hidden="true" />
-
-        {/* Apple Liquid Glass Fixed Floating Sidebar (never moves on scroll, expands on hover) */}
+        {/* Apple Liquid Glass Sticky Floating Sidebar (exact original position, stays floating on scroll, expands on hover) */}
         <aside
           aria-label="自动折叠日历侧边栏"
           data-expanded={sidebarExpanded ? "true" : "false"}
           onMouseEnter={handleSidebarMouseEnter}
           onMouseLeave={handleSidebarMouseLeave}
           onFocus={handleSidebarMouseEnter}
-          className={`apple-sidebar-shell relative w-full shrink-0 lg:fixed lg:top-[84px] lg:left-[max(24px,calc((100vw-1440px)/2+24px))] lg:z-30 lg:max-h-[calc(100vh-104px)] lg:overflow-hidden ${
+          className={`apple-sidebar-shell relative w-full shrink-0 lg:sticky lg:top-[136px] lg:z-30 lg:overflow-hidden ${
             sidebarExpanded ? "lg:w-[420px]" : "lg:w-[76px]"
           }`}
         >
