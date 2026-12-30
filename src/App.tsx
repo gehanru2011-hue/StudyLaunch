@@ -334,10 +334,20 @@ export function App() {
   useEffect(() => { try { localStorage.setItem(STORAGE_KEYS.ACTIVE_STUDENT, activeStudentId); } catch { /* ignore */ } }, [activeStudentId]);
 
   const syncProgressToParentPortalNow = useCallback(
-    async (overrides?: { completedMap?: Record<string, boolean>; checklistMap?: Record<string, boolean[]>; activityLog?: ActivityEntry[] }) => {
+    async (overrides?: {
+      completedMap?: Record<string, boolean>;
+      checklistMap?: Record<string, boolean[]>;
+      activityLog?: ActivityEntry[];
+      lessonNotesMap?: Record<string, LessonNoteItem[]>;
+      lessonReportsMap?: Record<string, StoredLessonReport>;
+      sm2Map?: Record<string, Sm2ReviewCard>;
+    }) => {
       const nextCompleted = overrides?.completedMap ?? completedMap;
       const nextChecklist = overrides?.checklistMap ?? checklistMap;
       const nextLog = overrides?.activityLog ?? activityLog;
+      const nextNotes = overrides?.lessonNotesMap ?? lessonNotesMap;
+      const nextReports = overrides?.lessonReportsMap ?? lessonReportsMap;
+      const nextSm2 = overrides?.sm2Map ?? sm2Map;
       const completedIds: string[] = [];
       const completedKeys: string[] = [];
       for (const ev of rawEvents) {
@@ -351,8 +361,8 @@ export function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             completedIds, completedKeys, checklistMap: nextChecklist, distractionMap,
-            lessonNotesMap, lessonReportsMap, lastDate: selectedDate,
-            lastEventId: selectedEventId || undefined, lastEventTitle: selectedEvent?.title,
+            lessonNotesMap: nextNotes, lessonReportsMap: nextReports, sm2Map: nextSm2,
+            lastDate: selectedDate, lastEventId: selectedEventId || undefined, lastEventTitle: selectedEvent?.title,
             sourceLabel: sourceMeta.label, activityLog: nextLog.slice(0, 60),
             updatedAt: new Date().toISOString(), baseAdminRevision: adminRevisionRef.current,
           }),
@@ -379,10 +389,10 @@ export function App() {
         return { ok: false, error: err instanceof Error ? err.message : "网络连接失败" };
       }
     },
-    [completedMap, checklistMap, activityLog, rawEvents, distractionMap, lessonNotesMap, lessonReportsMap, selectedDate, selectedEventId, selectedEvent?.title, sourceMeta.label, showToast]
+    [completedMap, checklistMap, activityLog, rawEvents, distractionMap, lessonNotesMap, lessonReportsMap, sm2Map, selectedDate, selectedEventId, selectedEvent?.title, sourceMeta.label, showToast]
   );
 
-  // Cross-device progress sync: pull server state before enabling local auto-push, plus 8s / focus / visibility polling
+  // Cross-device progress, notes, mistakes & SM-2 sync: pull before enabling auto-push, plus 8s / focus / visibility polling
   useEffect(() => {
     if (viewMode !== "study") return;
     let cancelled = false;
@@ -393,7 +403,8 @@ export function App() {
         const data = (await resp.json()) as {
           policy?: AdminPolicy; adminRevision?: number; completedIds?: string[]; completedKeys?: string[];
           checklistMap?: Record<string, boolean[]>; lessonNotesMap?: Record<string, LessonNoteItem[]>;
-          lessonReportsMap?: Record<string, StoredLessonReport>; lastDate?: string; lastEventId?: string; updatedAt?: string;
+          lessonReportsMap?: Record<string, StoredLessonReport>; sm2Map?: Record<string, Sm2ReviewCard>;
+          lastDate?: string; lastEventId?: string; updatedAt?: string;
         };
         if (cancelled) return;
         if (data.policy) setAdminPolicy(data.policy);
@@ -405,6 +416,7 @@ export function App() {
             (data.checklistMap && Object.keys(data.checklistMap).length) ||
             (data.lessonNotesMap && Object.keys(data.lessonNotesMap).length) ||
             (data.lessonReportsMap && Object.keys(data.lessonReportsMap).length) ||
+            (data.sm2Map && Object.keys(data.sm2Map).length) ||
             data.lastDate || remoteRev > 0
           )
         );
@@ -415,14 +427,22 @@ export function App() {
           setCompletedMap(buildAuthoritativeMap(rawEvents, data.completedIds, data.completedKeys));
           if (data.checklistMap && Object.keys(data.checklistMap).length) setChecklistMap((prev) => ({ ...prev, ...data.checklistMap }));
           if (data.lessonNotesMap && Object.keys(data.lessonNotesMap).length) {
-            setLessonNotesMap((prev) => { const m = { ...prev, ...data.lessonNotesMap }; writeLocal(STORAGE_KEYS.LESSON_NOTES, m); return m; });
+            setLessonNotesMap((prev) => {
+              const m = { ...prev, ...data.lessonNotesMap };
+              writeLocal(STORAGE_KEYS.LESSON_NOTES, m);
+              for (const [evId, list] of Object.entries(data.lessonNotesMap!)) writeLocal(`studylaunch_lesson_notes_v1_${evId}`, list);
+              return m;
+            });
           }
           if (data.lessonReportsMap && Object.keys(data.lessonReportsMap).length) {
             setLessonReportsMap((prev) => { const m = { ...prev, ...data.lessonReportsMap }; writeLocal(STORAGE_KEYS.LESSON_REPORTS, m); return m; });
           }
+          if (data.sm2Map && Object.keys(data.sm2Map).length) {
+            setSm2Map((prev) => { const m = { ...prev, ...data.sm2Map }; writeLocal(STORAGE_KEYS.SM2_CARDS, m); return m; });
+          }
           if (isInitial) { if (data.lastDate) setSelectedDate(data.lastDate); if (data.lastEventId) setSelectedEventId(data.lastEventId); }
           if (remoteUpdatedAt) { lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt); }
-          if (hasSyncedAdminRevRef.current) showToast(isAdminOverride ? "后台管理员已调整学习进度，当前页面已实时同步。" : "检测到另一台设备更新了学习进度，已自动同步最新进度。");
+          if (hasSyncedAdminRevRef.current) showToast(isAdminOverride ? "后台管理员已调整学习进度，当前页面已实时同步。" : "检测到另一台设备更新了进度、笔记或错题，已自动同步。");
         } else if (remoteUpdatedAt) {
           lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt);
         }
@@ -714,11 +734,14 @@ export function App() {
 
   const handleRateSm2 = (eventId: string, quality: 0 | 2 | 4 | 5) => {
     const nextCard = computeNextSm2(sm2Map[eventId], eventId, quality, selectedDate);
-    setSm2Map((prev) => ({ ...prev, [eventId]: nextCard }));
+    const nextSm2 = { ...sm2Map, [eventId]: nextCard };
+    setSm2Map(nextSm2);
     if (quality >= 4) {
       const nextCompleted = { ...completedMap, [eventId]: true };
       setCompletedMap(nextCompleted);
-      void syncProgressToParentPortalNow({ completedMap: nextCompleted });
+      void syncProgressToParentPortalNow({ completedMap: nextCompleted, sm2Map: nextSm2 });
+    } else {
+      void syncProgressToParentPortalNow({ sm2Map: nextSm2 });
     }
     showToast(`SM-2 复盘已记录：下次复习安排在 ${nextCard.nextReviewDate}（间隔 ${nextCard.intervalDays} 天）`);
   };

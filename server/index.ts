@@ -20,7 +20,7 @@ import { generateScheduleWithOptionalAi, type AiScheduleRequest } from "./aiSche
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const app = express();
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "6mb" }));
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 const trimStr = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -220,6 +220,7 @@ app.get("/api/student/sync-state", async (_req, res) => {
     checklistMap: progress.checklistMap || {},
     lessonNotesMap: progress.lessonNotesMap || {},
     lessonReportsMap: progress.lessonReportsMap || {},
+    sm2Map: progress.sm2Map || {},
     lastDate: progress.lastDate || "",
     lastEventId: progress.lastEventId || "",
     lastEventTitle: progress.lastEventTitle || "",

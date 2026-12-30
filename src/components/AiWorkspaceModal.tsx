@@ -106,14 +106,17 @@ export function AiWorkspaceModal({
   }, [open, initialTab]);
 
   useEffect(() => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(getNotesStorageKey(event.id)) || "[]");
-      setNotes(Array.isArray(parsed) ? parsed : []);
-    } catch { setNotes([]); }
+    if (syncedNotes !== undefined) {
+      setNotes(syncedNotes);
+      try { localStorage.setItem(getNotesStorageKey(event.id), JSON.stringify(syncedNotes)); } catch { /* ignore */ }
+    } else {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(getNotesStorageKey(event.id)) || "[]");
+        setNotes(Array.isArray(parsed) ? parsed : []);
+      } catch { setNotes([]); }
+    }
     setReportError(null); setDoubtError(null); setChatError(null);
-  }, [event.id]);
-
-  useEffect(() => { if (syncedNotes && syncedNotes.length > 0) setNotes(syncedNotes); }, [syncedNotes]);
+  }, [event.id, syncedNotes]);
 
   const messages = chatByEvent[event.id] || [];
   useEffect(() => { if (activeTab === "tutor") chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length, sending, activeTab]);

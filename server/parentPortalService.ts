@@ -49,6 +49,7 @@ export interface ParentProgressSnapshot {
   distractionMap?: Record<string, ParentDistractionRecord>;
   lessonNotesMap?: Record<string, unknown[]>;
   lessonReportsMap?: Record<string, unknown>;
+  sm2Map?: Record<string, unknown>;
   lastDate: string;
   lastEventId?: string;
   lastEventTitle?: string;
@@ -242,7 +243,7 @@ export async function changeParentPassword(currentPassword: string, newPassword:
 export async function loadParentProgressSnapshot(): Promise<ParentProgressSnapshot> {
   return (await loadDoc("progress")) || {
     completedIds: [], completedKeys: [], checklistMap: {}, distractionMap: {},
-    lessonNotesMap: {}, lessonReportsMap: {}, lastDate: "2026-12-29", activityLog: [],
+    lessonNotesMap: {}, lessonReportsMap: {}, sm2Map: {}, lastDate: "2026-12-29", activityLog: [],
     updatedAt: new Date().toISOString(), adminRevision: 0, lastModifiedBy: "student",
   };
 }
@@ -265,6 +266,7 @@ export async function saveParentProgressSnapshot(
     distractionMap: snapshot.distractionMap || {},
     lessonNotesMap: snapshot.lessonNotesMap ?? existing.lessonNotesMap ?? {},
     lessonReportsMap: snapshot.lessonReportsMap ?? existing.lessonReportsMap ?? {},
+    sm2Map: snapshot.sm2Map ?? existing.sm2Map ?? {},
     lastDate: snapshot.lastDate || "2026-12-29",
     lastEventId: snapshot.lastEventId,
     lastEventTitle: snapshot.lastEventTitle,
