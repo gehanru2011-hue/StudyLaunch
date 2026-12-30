@@ -1,4 +1,4 @@
-name: Build StudyLaunch Windows EXE
+name: Build StudyLaunch Windows EXE (x64 + x86)
 
 on:
   workflow_dispatch:
@@ -38,15 +38,28 @@ jobs:
             Set-Content -Path $path -Value $content -Encoding UTF8
           }
 
-      - name: Publish single-file StudyLaunch.exe
+      - name: Publish 64-bit StudyLaunch-win-x64.exe
         working-directory: desktop-win
         run: |
-          dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
-          dir publish
+          dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish-x64
+          Copy-Item publish-x64/StudyLaunch.exe publish-x64/StudyLaunch-win-x64.exe
 
-      - name: Upload StudyLaunch.exe Artifact
+      - name: Publish 32-bit (Win32) StudyLaunch-win-x86.exe
+        working-directory: desktop-win
+        run: |
+          dotnet publish -c Release -r win-x86 --self-contained false -p:PublishSingleFile=true -o publish-x86
+          Copy-Item publish-x86/StudyLaunch.exe publish-x86/StudyLaunch-win-x86.exe
+
+      - name: Upload Windows 64-bit Artifact (win-x64)
         uses: actions/upload-artifact@v4
         with:
-          name: StudyLaunch-Windows-EXE
-          path: desktop-win/publish/StudyLaunch.exe
+          name: StudyLaunch-Windows-x64
+          path: desktop-win/publish-x64/StudyLaunch-win-x64.exe
+          retention-days: 30
+
+      - name: Upload Windows 32-bit Artifact (win-x86 / Win32)
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyLaunch-Windows-x86-Win32
+          path: desktop-win/publish-x86/StudyLaunch-win-x86.exe
           retention-days: 30

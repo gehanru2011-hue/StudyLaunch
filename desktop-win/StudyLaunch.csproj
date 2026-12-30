@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>StudyLaunch</AssemblyName>
     <Product>StudyLaunch</Product>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <SelfContained>false</SelfContained>
