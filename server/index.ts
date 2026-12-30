@@ -269,15 +269,49 @@ app.post("/api/parent/setup", async (req, res) => {
   }
 });
 
+const parentLoginAttempts = new Map<
+  string,
+  { failures: number; lockedUntil: number }
+>();
+const MAX_LOGIN_FAILURES = 5;
+const LOGIN_LOCK_MS = 5 * 60 * 1000;
+
 app.post("/api/parent/login", async (req, res) => {
+  const ip =
+    (typeof req.headers["x-forwarded-for"] === "string"
+      ? req.headers["x-forwarded-for"].split(",")[0]?.trim()
+      : "") ||
+    req.socket.remoteAddress ||
+    "unknown";
+  const now = Date.now();
+  const record = parentLoginAttempts.get(ip);
+  if (record && record.lockedUntil > now) {
+    const remainSec = Math.ceil((record.lockedUntil - now) / 1000);
+    const mins = Math.floor(remainSec / 60);
+    const secs = remainSec % 60;
+    res.status(429).json({
+      error: `连续输错密码次数过多，请 ${mins > 0 ? `${mins} 分 ` : ""}${secs} 秒后再试。`,
+    });
+    return;
+  }
+
   const password = typeof req.body?.password === "string" ? req.body.password : "";
   try {
     const { token } = await loginParentWithPassword(password);
+    parentLoginAttempts.delete(ip);
     setParentSessionCookie(res, token);
     res.json({ ok: true, authenticated: true });
   } catch (err) {
-    res.status(401).json({
-      error: err instanceof Error ? err.message : "密码验证失败",
+    const nextFailures = (record?.failures || 0) + 1;
+    const lockedUntil =
+      nextFailures >= MAX_LOGIN_FAILURES ? now + LOGIN_LOCK_MS : 0;
+    parentLoginAttempts.set(ip, { failures: nextFailures, lockedUntil });
+    const remaining = Math.max(0, MAX_LOGIN_FAILURES - nextFailures);
+    const baseMsg = err instanceof Error ? err.message : "密码验证失败";
+    res.status(lockedUntil ? 429 : 401).json({
+      error: lockedUntil
+        ? "连续输错 5 次密码，已临时锁定 5 分钟以防暴力破解。"
+        : `${baseMsg}（还可尝试 ${remaining} 次）`,
     });
   }
 });
@@ -1313,6 +1347,30 @@ if (fs.existsSync(distDir)) {
     res.sendFile(path.join(distDir, "index.html"));
   });
 }
+
+// Global Express error-handling middleware (prevents malformed JSON or unhandled route errors from crashing server)
+app.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    console.error("[StudyLaunch Server Error]", err);
+    if (res.headersSent) return;
+    res.status(500).json({
+      error: "服务端处理请求时发生异常，已自动拦截以保证系统稳定。",
+    });
+  }
+);
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[StudyLaunch unhandledRejection]", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[StudyLaunch uncaughtException]", err);
+});
 
 const PORT = Number(process.env.PORT || 8080);
 app.listen(PORT, "0.0.0.0", () => {

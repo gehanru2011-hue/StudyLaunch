@@ -124,6 +124,20 @@ export function SettingsModal({
   onClearDeviceRecord,
 }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [armedReset, setArmedReset] = useState(false);
+  const [armedClearDevice, setArmedClearDevice] = useState(false);
+
+  useEffect(() => {
+    if (!armedReset) return;
+    const t = window.setTimeout(() => setArmedReset(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [armedReset]);
+
+  useEffect(() => {
+    if (!armedClearDevice) return;
+    const t = window.setTimeout(() => setArmedClearDevice(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [armedClearDevice]);
 
   useDialogLightDismiss(dialogRef, open, onClose);
 
@@ -267,11 +281,24 @@ export function SettingsModal({
                 {deviceRecord && onClearDeviceRecord && (
                   <button
                     type="button"
-                    onClick={onClearDeviceRecord}
-                    className="hig-hairline inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 font-medium text-[#515154] transition hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                    onClick={() => {
+                      if (!armedClearDevice) {
+                        setArmedClearDevice(true);
+                        return;
+                      }
+                      setArmedClearDevice(false);
+                      onClearDeviceRecord();
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 font-medium transition ${
+                      armedClearDevice
+                        ? "border border-[#FCA5A5] bg-[#DC2626] text-white"
+                        : "hig-hairline bg-white text-[#515154] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                    }`}
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>清除本设备使用记录</span>
+                    <span>
+                      {armedClearDevice ? "再次点击确认清除" : "清除本设备使用记录"}
+                    </span>
                   </button>
                 )}
               </div>
@@ -337,11 +364,22 @@ export function SettingsModal({
               </button>
               <button
                 type="button"
-                onClick={onResetToSnapshot}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-4 py-2 font-medium text-[#B91C1C] transition hover:bg-[#FEE2E2]"
+                onClick={() => {
+                  if (!armedReset) {
+                    setArmedReset(true);
+                    return;
+                  }
+                  setArmedReset(false);
+                  onResetToSnapshot();
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-medium transition ${
+                  armedReset
+                    ? "border border-[#DC2626] bg-[#DC2626] text-white"
+                    : "border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                }`}
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                恢复内置课表快照
+                {armedReset ? "再次点击确认恢复快照" : "恢复内置课表快照"}
               </button>
             </div>
           </div>
