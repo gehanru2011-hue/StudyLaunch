@@ -343,6 +343,13 @@ export function App() {
   useEffect(() => { writeLocal(STORAGE_KEYS.STUDENTS, students); }, [students]);
   useEffect(() => { try { localStorage.setItem(STORAGE_KEYS.ACTIVE_STUDENT, activeStudentId); } catch { /* ignore */ } }, [activeStudentId]);
 
+  const rawEventsRef = useRef(rawEvents);
+  useEffect(() => { rawEventsRef.current = rawEvents; }, [rawEvents]);
+  const suppressAutoPushRef = useRef(false);
+
+  const distractionMapRef = useRef(distractionMap);
+  useEffect(() => { distractionMapRef.current = distractionMap; }, [distractionMap]);
+
   const syncProgressToParentPortalNow = useCallback(
     async (overrides?: {
       completedMap?: Record<string, boolean>;
@@ -370,7 +377,7 @@ export function App() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            completedIds, completedKeys, checklistMap: nextChecklist, distractionMap,
+            completedIds, completedKeys, checklistMap: nextChecklist, distractionMap: distractionMapRef.current,
             lessonNotesMap: nextNotes, lessonReportsMap: nextReports, sm2Map: nextSm2,
             aiChatMap: compactChatMapForSync(aiChatMap),
             customEvents: rawEvents, sourceMeta, students, activeStudentId, timezone,
@@ -401,14 +408,15 @@ export function App() {
         return { ok: false, error: err instanceof Error ? err.message : "网络连接失败" };
       }
     },
-    [completedMap, checklistMap, activityLog, rawEvents, sourceMeta, students, activeStudentId, timezone, distractionMap, lessonNotesMap, lessonReportsMap, sm2Map, aiChatMap, selectedDate, selectedEventId, selectedEvent?.title, showToast]
+    [completedMap, checklistMap, activityLog, rawEvents, sourceMeta, students, activeStudentId, timezone, lessonNotesMap, lessonReportsMap, sm2Map, aiChatMap, selectedDate, selectedEventId, selectedEvent?.title, showToast]
   );
 
   // Cross-device full-state sync: pull ALL data before entering page, plus 8s / focus / visibility polling
   useEffect(() => {
     if (viewMode !== "study") return;
     let cancelled = false;
-    const pullCrossDeviceState = async (isInitial = false) => {
+    const pullCrossDeviceState = async () => {
+      const isInitial = !initialSyncDoneRef.current;
       try {
         const resp = await fetch("/api/student/sync-state", { cache: "no-store" });
         if (!resp.ok || cancelled) return;
@@ -442,8 +450,10 @@ export function App() {
         const isNewer = hasRemoteData && (isInitial || (remoteUpdatedAt !== "" && remoteUpdatedAt > lastRemoteUpdatedAtRef.current));
 
         if (isAdminOverride || isNewer) {
-          const effectiveEvents = Array.isArray(data.customEvents) && data.customEvents.length > 0 ? data.customEvents : rawEvents;
-          if (Array.isArray(data.customEvents) && data.customEvents.length > 0) {
+          suppressAutoPushRef.current = true;
+          const currentEvents = rawEventsRef.current;
+          const effectiveEvents = Array.isArray(data.customEvents) && data.customEvents.length > 0 ? data.customEvents : currentEvents;
+          if (Array.isArray(data.customEvents) && data.customEvents.length > 0 && JSON.stringify(data.customEvents) !== JSON.stringify(currentEvents)) {
             setRawEvents(data.customEvents);
             writeLocal(STORAGE_KEYS.EVENTS, data.customEvents);
           }
@@ -489,6 +499,7 @@ export function App() {
           if (isInitial) { if (data.lastDate) setSelectedDate(data.lastDate); if (data.lastEventId) setSelectedEventId(data.lastEventId); }
           if (remoteUpdatedAt) { lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt); }
           if (hasSyncedAdminRevRef.current) showToast(isAdminOverride ? "后台管理员已调整学习进度，当前页面已实时同步。" : "检测到另一台设备更新了课表、进度、笔记或错题，已自动同步。");
+          window.setTimeout(() => { suppressAutoPushRef.current = false; }, 1200);
         } else if (remoteUpdatedAt) {
           lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt);
         }
@@ -502,14 +513,14 @@ export function App() {
     const initialTimeout = window.setTimeout(() => {
       if (!cancelled && !initialSyncDoneRef.current) { initialSyncDoneRef.current = true; setInitialSyncing(false); }
     }, 2500);
-    void pullCrossDeviceState(true);
-    const timer = window.setInterval(() => void pullCrossDeviceState(false), 8000);
-    const onVis = () => { if (document.visibilityState === "visible") void pullCrossDeviceState(false); };
-    const onFocus = () => void pullCrossDeviceState(false);
+    void pullCrossDeviceState();
+    const timer = window.setInterval(() => void pullCrossDeviceState(), 8000);
+    const onVis = () => { if (document.visibilityState === "visible") void pullCrossDeviceState(); };
+    const onFocus = () => void pullCrossDeviceState();
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onFocus);
     return () => { cancelled = true; window.clearTimeout(initialTimeout); window.clearInterval(timer); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onFocus); };
-  }, [viewMode, rawEvents, showToast]);
+  }, [viewMode, showToast]);
 
   const handleManualSyncProgress = useCallback(async () => {
     setManualSyncStatus("syncing");
@@ -535,8 +546,8 @@ export function App() {
   }, [syncProgressToParentPortalNow, persistCloudState, currentUser, showToast]);
 
   useEffect(() => {
-    if (!initialSyncDoneRef.current) return;
-    const timer = window.setTimeout(() => void syncProgressToParentPortalNow(), 300);
+    if (!initialSyncDoneRef.current || suppressAutoPushRef.current) return;
+    const timer = window.setTimeout(() => void syncProgressToParentPortalNow(), 400);
     return () => window.clearTimeout(timer);
   }, [syncProgressToParentPortalNow]);
 
