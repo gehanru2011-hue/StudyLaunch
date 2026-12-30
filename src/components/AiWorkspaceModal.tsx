@@ -15,7 +15,7 @@ export interface LessonNoteItem {
 export interface StoredLessonReport {
   title: string; markdown: string; modelUsed: string; source: "chatgpt-plan" | "openai-compatible"; generatedAt: string;
 }
-interface ChatMessage { role: "user" | "assistant"; content: string; model?: string; imageDataUrls?: string[]; }
+export interface ChatMessage { role: "user" | "assistant"; content: string; model?: string; imageDataUrls?: string[]; }
 export type AiWorkspaceTab = "tutor" | "quiz" | "notes" | "connect";
 
 interface AiWorkspaceModalProps {
@@ -23,6 +23,7 @@ interface AiWorkspaceModalProps {
   checkedItems: boolean[]; gptConfig: GptBridgeConfig; hasServerOpenAiKey: boolean; hasServerGeminiKey?: boolean;
   sessionGeminiKey?: string; onSaveSessionGeminiKey?: (key: string) => void; savedReport: StoredLessonReport | null;
   syncedNotes?: LessonNoteItem[]; onSaveLessonNotes?: (eventId: string, notes: LessonNoteItem[]) => void;
+  syncedChat?: ChatMessage[]; onSaveChatHistory?: (eventId: string, messages: ChatMessage[]) => void;
   studentName?: string; onClose: () => void; onSaveGptConfig: (config: GptBridgeConfig) => void;
   onStartOpenRouterOAuth: () => Promise<void>; onOpenSettings: () => void; onOpenScheduleBuilder?: () => void;
   onDisconnectGpt: () => void; onSaveLessonReport: (eventId: string, report: StoredLessonReport) => void;
@@ -63,7 +64,7 @@ function extractClipboardImage(e: React.ClipboardEvent, onReady: (dataUrl: strin
 
 export function AiWorkspaceModal({
   open, initialTab = "tutor", event, pack, checkedItems, gptConfig, hasServerOpenAiKey, hasServerGeminiKey,
-  sessionGeminiKey, onSaveSessionGeminiKey, savedReport, syncedNotes, onSaveLessonNotes, studentName,
+  sessionGeminiKey, onSaveSessionGeminiKey, savedReport, syncedNotes, onSaveLessonNotes, syncedChat, onSaveChatHistory, studentName,
   onClose, onSaveGptConfig, onStartOpenRouterOAuth, onOpenScheduleBuilder, onDisconnectGpt,
   onSaveLessonReport, onMarkCourseCompleted,
 }: AiWorkspaceModalProps) {
@@ -117,6 +118,12 @@ export function AiWorkspaceModal({
     }
     setReportError(null); setDoubtError(null); setChatError(null);
   }, [event.id, syncedNotes]);
+
+  useEffect(() => {
+    if (syncedChat !== undefined) {
+      setChatByEvent((prev) => ({ ...prev, [event.id]: syncedChat }));
+    }
+  }, [event.id, syncedChat]);
 
   const messages = chatByEvent[event.id] || [];
   useEffect(() => { if (activeTab === "tutor") chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length, sending, activeTab]);
@@ -217,6 +224,9 @@ export function AiWorkspaceModal({
         }
       }
       if (!accumulated.trim()) throw new Error("AI 未返回有效内容，请检查模型配置后重试。");
+      const finalThread: ChatMessage[] = [...nextVisible, { role: "assistant", content: accumulated, model: resolvedModel }];
+      setChatByEvent((prev) => ({ ...prev, [event.id]: finalThread }));
+      onSaveChatHistory?.(event.id, finalThread);
     } catch (err) {
       setChatByEvent((prev) => ({ ...prev, [event.id]: nextVisible }));
       setChatError(err instanceof Error ? err.message : "网络异常");
@@ -379,7 +389,7 @@ export function AiWorkspaceModal({
                 <button type="button" disabled={sending} onClick={() => void sendMessageToTutor(tutorPrompt, `按「${currentStyleLabel}」开始本节 AI 讲课`)} className="hig-hairline w-full rounded-xl bg-white px-3 py-2 text-left text-xs font-medium text-[#1D1D1F] transition hover:border-[#0071E3]/40 hover:bg-[#F0F7FF] hover:text-[#0071E3] disabled:opacity-50">▶ 从头系统讲透本节核心考点</button>
                 <button type="button" disabled={sending} onClick={() => void sendMessageToTutor("请根据我的个性化学习档案中标注为「[曾有疑问]」和「[待掌握]」的内容，优先针对这些薄弱点做一对一重点突破讲解。", "针对我的「曾有疑问」与「待掌握」薄弱点重点突破")} className="hig-hairline w-full rounded-xl bg-white px-3 py-2 text-left text-xs font-medium text-[#1D1D1F] transition hover:border-[#0071E3]/40 hover:bg-[#F0F7FF] hover:text-[#0071E3] disabled:opacity-50">🎯 专攻我的薄弱点与历史疑问</button>
                 {messages.length > 0 && (
-                  <button type="button" onClick={() => setChatByEvent((prev) => ({ ...prev, [event.id]: [] }))} className="w-full rounded-xl px-3 py-1.5 text-left text-[11px] text-[#86868B] transition hover:bg-[#FEF2F2] hover:text-[#DC2626]">清空当前会话记录</button>
+                  <button type="button" onClick={() => { setChatByEvent((prev) => ({ ...prev, [event.id]: [] })); onSaveChatHistory?.(event.id, []); }} className="w-full rounded-xl px-3 py-1.5 text-left text-[11px] text-[#86868B] transition hover:bg-[#FEF2F2] hover:text-[#DC2626]">清空当前会话记录</button>
                 )}
               </div>
             </aside>

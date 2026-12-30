@@ -50,6 +50,7 @@ export interface ParentProgressSnapshot {
   lessonNotesMap?: Record<string, unknown[]>;
   lessonReportsMap?: Record<string, unknown>;
   sm2Map?: Record<string, unknown>;
+  aiChatMap?: Record<string, unknown[]>;
   customEvents?: unknown[];
   sourceMeta?: Record<string, unknown>;
   students?: unknown[];
@@ -272,6 +273,7 @@ export async function saveParentProgressSnapshot(
     lessonNotesMap: snapshot.lessonNotesMap ?? existing.lessonNotesMap ?? {},
     lessonReportsMap: snapshot.lessonReportsMap ?? existing.lessonReportsMap ?? {},
     sm2Map: snapshot.sm2Map ?? existing.sm2Map ?? {},
+    aiChatMap: snapshot.aiChatMap ?? existing.aiChatMap ?? {},
     customEvents: Array.isArray(snapshot.customEvents) ? snapshot.customEvents.slice(0, 500) : existing.customEvents,
     sourceMeta: snapshot.sourceMeta ?? existing.sourceMeta,
     students: Array.isArray(snapshot.students) ? snapshot.students.slice(0, 20) : existing.students,

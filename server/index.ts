@@ -222,6 +222,7 @@ app.get("/api/student/sync-state", async (_req, res) => {
     lessonNotesMap: progress.lessonNotesMap || {},
     lessonReportsMap: progress.lessonReportsMap || {},
     sm2Map: progress.sm2Map || {},
+    aiChatMap: progress.aiChatMap || {},
     customEvents: progress.customEvents || [],
     sourceMeta: progress.sourceMeta || null,
     students: progress.students || [],

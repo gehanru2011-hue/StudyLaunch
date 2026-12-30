@@ -13,7 +13,8 @@ import { ScheduleTimeline } from "./components/ScheduleTimeline.js";
 import { LearningPackPanel } from "./components/LearningPackPanel.js";
 import { AddTaskModal, SettingsModal } from "./components/Modals.js";
 import { DigestReviewPanel } from "./components/DigestReviewPanel.js";
-import type { AiWorkspaceTab, LessonNoteItem, StoredLessonReport } from "./components/AiWorkspaceModal.js";
+import type { AiWorkspaceTab, ChatMessage, LessonNoteItem, StoredLessonReport } from "./components/AiWorkspaceModal.js";
+import { compactChatMapForSync, mergeDistractionMaps, mergeSm2Maps } from "./utils/syncMerge.js";
 import { useStudyFocusTimer } from "./hooks/useStudyFocusTimer.js";
 import { useDeviceProfile } from "./hooks/useDeviceProfile.js";
 import {
@@ -167,6 +168,7 @@ export function App() {
   const [aiWorkspaceTab, setAiWorkspaceTab] = useState<AiWorkspaceTab>("tutor");
   const [lessonReportsMap, setLessonReportsMap] = useState<Record<string, StoredLessonReport>>(() => readLocal(STORAGE_KEYS.LESSON_REPORTS, {}));
   const [lessonNotesMap, setLessonNotesMap] = useState<Record<string, LessonNoteItem[]>>(() => readLocal(STORAGE_KEYS.LESSON_NOTES, {}));
+  const [aiChatMap, setAiChatMap] = useState<Record<string, ChatMessage[]>>(() => readLocal("studylaunch.aiChatMap.v1", {}));
   const sidebarLeaveTimerRef = useRef<number | null>(null);
   const sidebarExpanded = sidebarHovered || sidebarPinned;
 
@@ -174,6 +176,14 @@ export function App() {
     setToast(msg);
     window.setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 4500);
   }, []);
+
+  const handleSaveChatHistory = (eventId: string, nextMessages: ChatMessage[]) => {
+    setAiChatMap((prev) => {
+      const next = { ...prev, [eventId]: nextMessages };
+      writeLocal("studylaunch.aiChatMap.v1", compactChatMapForSync(next));
+      return next;
+    });
+  };
 
   const handleSaveLessonNotes = (eventId: string, nextNotes: LessonNoteItem[]) => {
     setLessonNotesMap((prev) => {
@@ -362,6 +372,7 @@ export function App() {
           body: JSON.stringify({
             completedIds, completedKeys, checklistMap: nextChecklist, distractionMap,
             lessonNotesMap: nextNotes, lessonReportsMap: nextReports, sm2Map: nextSm2,
+            aiChatMap: compactChatMapForSync(aiChatMap),
             customEvents: rawEvents, sourceMeta, students, activeStudentId, timezone,
             lastDate: selectedDate, lastEventId: selectedEventId || undefined, lastEventTitle: selectedEvent?.title,
             sourceLabel: sourceMeta.label, activityLog: nextLog.slice(0, 60),
@@ -390,7 +401,7 @@ export function App() {
         return { ok: false, error: err instanceof Error ? err.message : "网络连接失败" };
       }
     },
-    [completedMap, checklistMap, activityLog, rawEvents, sourceMeta, students, activeStudentId, timezone, distractionMap, lessonNotesMap, lessonReportsMap, sm2Map, selectedDate, selectedEventId, selectedEvent?.title, showToast]
+    [completedMap, checklistMap, activityLog, rawEvents, sourceMeta, students, activeStudentId, timezone, distractionMap, lessonNotesMap, lessonReportsMap, sm2Map, aiChatMap, selectedDate, selectedEventId, selectedEvent?.title, showToast]
   );
 
   // Cross-device full-state sync: pull ALL data before entering page, plus 8s / focus / visibility polling
@@ -405,7 +416,8 @@ export function App() {
           policy?: AdminPolicy; adminRevision?: number; completedIds?: string[]; completedKeys?: string[];
           checklistMap?: Record<string, boolean[]>; distractionMap?: Record<string, { awayCount: number; awaySec: number; focusSec: number }>;
           lessonNotesMap?: Record<string, LessonNoteItem[]>; lessonReportsMap?: Record<string, StoredLessonReport>;
-          sm2Map?: Record<string, Sm2ReviewCard>; customEvents?: StudyEvent[]; sourceMeta?: ScheduleSourceMeta | null;
+          sm2Map?: Record<string, Sm2ReviewCard>; aiChatMap?: Record<string, ChatMessage[]>;
+          customEvents?: StudyEvent[]; sourceMeta?: ScheduleSourceMeta | null;
           students?: StudentProfile[]; activeStudentId?: string; timezone?: DisplayTimezone;
           activityLog?: ActivityEntry[]; lastDate?: string; lastEventId?: string; updatedAt?: string;
         };
@@ -420,6 +432,7 @@ export function App() {
             (data.lessonNotesMap && Object.keys(data.lessonNotesMap).length) ||
             (data.lessonReportsMap && Object.keys(data.lessonReportsMap).length) ||
             (data.sm2Map && Object.keys(data.sm2Map).length) ||
+            (data.aiChatMap && Object.keys(data.aiChatMap).length) ||
             (data.customEvents && data.customEvents.length) ||
             (data.students && data.students.length) ||
             data.lastDate || remoteRev > 0
@@ -452,7 +465,7 @@ export function App() {
             writeLocal(STORAGE_KEYS.ACTIVITY_LOG, data.activityLog);
           }
           if (data.distractionMap && Object.keys(data.distractionMap).length) {
-            writeLocal("studylaunch.distractionMap.v1", data.distractionMap);
+            writeLocal("studylaunch.distractionMap.v1", mergeDistractionMaps(readLocal("studylaunch.distractionMap.v1", {}), data.distractionMap));
           }
           setCompletedMap(buildAuthoritativeMap(effectiveEvents, data.completedIds, data.completedKeys));
           if (data.checklistMap && Object.keys(data.checklistMap).length) setChecklistMap((prev) => ({ ...prev, ...data.checklistMap }));
@@ -468,7 +481,10 @@ export function App() {
             setLessonReportsMap((prev) => { const m = { ...prev, ...data.lessonReportsMap }; writeLocal(STORAGE_KEYS.LESSON_REPORTS, m); return m; });
           }
           if (data.sm2Map && Object.keys(data.sm2Map).length) {
-            setSm2Map((prev) => { const m = { ...prev, ...data.sm2Map }; writeLocal(STORAGE_KEYS.SM2_CARDS, m); return m; });
+            setSm2Map((prev) => { const m = mergeSm2Maps(prev, data.sm2Map); writeLocal(STORAGE_KEYS.SM2_CARDS, m); return m; });
+          }
+          if (data.aiChatMap && Object.keys(data.aiChatMap).length) {
+            setAiChatMap((prev) => { const m = { ...prev, ...data.aiChatMap }; writeLocal("studylaunch.aiChatMap.v1", m); return m; });
           }
           if (isInitial) { if (data.lastDate) setSelectedDate(data.lastDate); if (data.lastEventId) setSelectedEventId(data.lastEventId); }
           if (remoteUpdatedAt) { lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt); }
@@ -855,6 +871,25 @@ export function App() {
   const openAiWorkspace = (tab: AiWorkspaceTab = "tutor") => { setMobileScheduleOpen(false); setAiWorkspaceTab(tab); setAiWorkspaceOpen(true); };
   const openParentPortal = () => { setMobileScheduleOpen(false); void syncProgressToParentPortalNow().finally(() => setViewMode("parent")); };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const key = e.key.toLowerCase();
+      if (key === "a" && selectedEvent) { e.preventDefault(); setAiWorkspaceOpen((v) => !v); }
+      else if (key === "z" && selectedEvent) { e.preventDefault(); setZenOpen((v) => !v); }
+      else if (key === "t" && selectedEvent) { e.preventDefault(); toggleTimer(selectedEvent.id); }
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const i = availableDates.indexOf(selectedDate);
+        const nextIdx = e.key === "ArrowLeft" ? i - 1 : i + 1;
+        if (nextIdx >= 0 && nextIdx < availableDates.length) { e.preventDefault(); setSelectedDate(availableDates[nextIdx]); }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedEvent, availableDates, selectedDate, toggleTimer]);
+
   const useCompactMobileSchedule = deviceProfile.type === "phone" || (deviceProfile.type === "tablet" && deviceProfile.orientation === "portrait" && deviceProfile.width < 900);
 
   const scheduleTimelineElement = (
@@ -1160,7 +1195,8 @@ export function App() {
             hasServerOpenAiKey={Boolean(serverConfig?.hasServerOpenAiKey)} hasServerGeminiKey={Boolean(serverConfig?.hasServerGeminiKey)}
             sessionGeminiKey={sessionApiKey} onSaveSessionGeminiKey={handleSaveSessionApiKey}
             savedReport={lessonReportsMap[selectedEvent.id] || null} syncedNotes={lessonNotesMap[selectedEvent.id]}
-            onSaveLessonNotes={handleSaveLessonNotes} studentName={activeStudent?.name}
+            onSaveLessonNotes={handleSaveLessonNotes} syncedChat={aiChatMap[selectedEvent.id]}
+            onSaveChatHistory={handleSaveChatHistory} studentName={activeStudent?.name}
             onClose={() => setAiWorkspaceOpen(false)} onSaveGptConfig={handleSaveGptConfig}
             onStartOpenRouterOAuth={handleStartOpenRouterOAuth} onOpenSettings={() => setSettingsOpen(true)}
             onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}

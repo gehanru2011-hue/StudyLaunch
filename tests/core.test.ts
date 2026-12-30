@@ -320,3 +320,35 @@ describe("cross-device full-state sync", () => {
   });
 });
 
+
+import {
+  compactChatMapForSync,
+  mergeDistractionMaps,
+  mergeSm2Maps,
+} from "../src/utils/syncMerge.js";
+
+describe("lossless cross-device sync merge", () => {
+  it("never lets focusSec or awayCount regress when merging two devices", () => {
+    const merged = mergeDistractionMaps(
+      { ev1: { focusSec: 600, awayCount: 1, awaySec: 15 } },
+      { ev1: { focusSec: 420, awayCount: 3, awaySec: 40 }, ev2: { focusSec: 300, awayCount: 0, awaySec: 0 } }
+    );
+    expect(merged.ev1).toEqual({ focusSec: 600, awayCount: 3, awaySec: 40 });
+    expect(merged.ev2.focusSec).toBe(300);
+  });
+
+  it("keeps the newer SM-2 review card and compacts AI chat history safely", () => {
+    const sm2 = mergeSm2Maps(
+      { ev1: { eventId: "ev1", easiness: 2.5, intervalDays: 1, repetitions: 1, nextReviewDate: "2026-12-30", lastReviewedAt: "2026-12-29T08:00:00.000Z" } },
+      { ev1: { eventId: "ev1", easiness: 2.6, intervalDays: 3, repetitions: 2, nextReviewDate: "2027-01-01", lastReviewedAt: "2026-12-29T10:00:00.000Z" } }
+    );
+    expect(sm2.ev1.repetitions).toBe(2);
+
+    const compacted = compactChatMapForSync({
+      ev1: Array.from({ length: 25 }, (_, i) => ({ role: "user", content: `msg-${i}`, imageDataUrls: ["data:image/jpeg;base64,AAA"] })),
+    });
+    expect(compacted.ev1).toHaveLength(20);
+    expect(compacted.ev1[0].content).toBe("msg-5");
+    expect("imageDataUrls" in compacted.ev1[0]).toBe(false);
+  });
+});
