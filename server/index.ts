@@ -325,7 +325,11 @@ app.get("/api/student/sync-state", async (_req, res) => {
     lastModifiedBy: progress.lastModifiedBy || "student",
     completedIds: progress.completedIds || [],
     completedKeys: progress.completedKeys || [],
-    updatedAt: progress.updatedAt,
+    checklistMap: progress.checklistMap || {},
+    lastDate: progress.lastDate || "",
+    lastEventId: progress.lastEventId || "",
+    lastEventTitle: progress.lastEventTitle || "",
+    updatedAt: progress.updatedAt || "",
   });
 });
 

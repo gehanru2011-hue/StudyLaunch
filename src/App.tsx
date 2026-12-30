@@ -13,6 +13,7 @@ import type {
   StudyEvent,
 } from "./types/study.js";
 import { HeaderBar } from "./components/HeaderBar.js";
+import { MobileZteDrawer } from "./components/MobileZteDrawer.js";
 import { ScheduleTimeline } from "./components/ScheduleTimeline.js";
 import { LearningPackPanel } from "./components/LearningPackPanel.js";
 import { AddTaskModal, SettingsModal } from "./components/Modals.js";
@@ -245,6 +246,10 @@ export function App() {
   const hydratedFromCloudRef = useRef(false);
   const adminRevisionRef = useRef<number>(0);
   const hasSyncedAdminRevRef = useRef<boolean>(false);
+  const initialSyncDoneRef = useRef<boolean>(false);
+  const lastRemoteUpdatedAtRef = useRef<string>("");
+  const [initialSyncing, setInitialSyncing] = useState<boolean>(true);
+  const [lastCrossDeviceSyncAt, setLastCrossDeviceSyncAt] = useState<string | null>(null);
 
   // Multi-device & screen DPI profile (phone / tablet / desktop)
   const deviceProfile = useDeviceProfile();
@@ -693,10 +698,13 @@ export function App() {
           adminRevisionRef.current = data.adminRevision;
           hasSyncedAdminRevRef.current = true;
         }
+        const syncedAt = data.updatedAt || new Date().toISOString();
+        lastRemoteUpdatedAtRef.current = syncedAt;
+        setLastCrossDeviceSyncAt(syncedAt);
         return {
           ok: true,
           storage: data.storage,
-          updatedAt: data.updatedAt || new Date().toISOString(),
+          updatedAt: syncedAt,
           completedCount:
             typeof data.completedCount === "number"
               ? data.completedCount
@@ -723,13 +731,17 @@ export function App() {
     ]
   );
 
-  // Real-time sync with Parent Portal admin policy & master overrides
+  // Cross-device progress sync (phone <-> desktop) + Parent Portal admin policy:
+  // Always pull latest server state BEFORE allowing any local auto-push on startup,
+  // and re-pull whenever returning to the tab or every 8 seconds.
   useEffect(() => {
     if (viewMode !== "study") return;
     let cancelled = false;
-    const pullAdminState = async () => {
+    const pullCrossDeviceState = async (isInitial = false) => {
       try {
-        const resp = await fetch("/api/student/sync-state");
+        const resp = await fetch("/api/student/sync-state", {
+          cache: "no-store",
+        });
         if (!resp.ok || cancelled) return;
         const data = (await resp.json()) as {
           policy?: {
@@ -738,43 +750,106 @@ export function App() {
             requireProctorReminder: boolean;
           };
           adminRevision?: number;
+          lastModifiedBy?: "student" | "admin";
           completedIds?: string[];
           completedKeys?: string[];
+          checklistMap?: Record<string, boolean[]>;
+          lastDate?: string;
+          lastEventId?: string;
+          updatedAt?: string;
         };
         if (cancelled) return;
         if (data.policy) {
           setAdminPolicy(data.policy);
         }
-        const remoteRev = typeof data.adminRevision === "number" ? data.adminRevision : 0;
-        const shouldApplyAdminProgress =
+        const remoteRev =
+          typeof data.adminRevision === "number" ? data.adminRevision : 0;
+        const remoteUpdatedAt =
+          typeof data.updatedAt === "string" ? data.updatedAt : "";
+        const hasRemoteData = Boolean(
+          remoteUpdatedAt &&
+            ((data.completedIds && data.completedIds.length > 0) ||
+              (data.completedKeys && data.completedKeys.length > 0) ||
+              (data.checklistMap && Object.keys(data.checklistMap).length > 0) ||
+              data.lastDate ||
+              remoteRev > 0)
+        );
+
+        const isAdminOverride =
           (hasSyncedAdminRevRef.current && remoteRev > adminRevisionRef.current) ||
           (!hasSyncedAdminRevRef.current && remoteRev > 0);
-        if (shouldApplyAdminProgress) {
+        const isNewerCrossDeviceUpdate =
+          hasRemoteData &&
+          (isInitial ||
+            (remoteUpdatedAt !== "" &&
+              remoteUpdatedAt > lastRemoteUpdatedAtRef.current));
+
+        if (isAdminOverride || isNewerCrossDeviceUpdate) {
           const idSet = new Set(data.completedIds || []);
           const keySet = new Set(data.completedKeys || []);
           const nextMap: Record<string, boolean> = {};
           for (const ev of rawEvents) {
-            nextMap[ev.id] = idSet.has(ev.id) || keySet.has(`${ev.date}|${ev.title}`);
+            nextMap[ev.id] =
+              idSet.has(ev.id) || keySet.has(`${ev.date}|${ev.title}`);
           }
           setCompletedMap(nextMap);
-          if (hasSyncedAdminRevRef.current) {
-            showToast("后台管理员已调整学习进度，当前页面已实时同步。");
+
+          if (data.checklistMap && Object.keys(data.checklistMap).length > 0) {
+            setChecklistMap((prev) => ({ ...prev, ...data.checklistMap }));
           }
+          if (isInitial) {
+            if (data.lastDate) setSelectedDate(data.lastDate);
+            if (data.lastEventId) setSelectedEventId(data.lastEventId);
+          }
+
+          if (remoteUpdatedAt) {
+            lastRemoteUpdatedAtRef.current = remoteUpdatedAt;
+            setLastCrossDeviceSyncAt(remoteUpdatedAt);
+          }
+          if (hasSyncedAdminRevRef.current) {
+            showToast(
+              isAdminOverride
+                ? "后台管理员已调整学习进度，当前页面已实时同步。"
+                : "检测到另一台设备更新了学习进度，已自动同步最新进度。"
+            );
+          }
+        } else if (remoteUpdatedAt) {
+          lastRemoteUpdatedAtRef.current = remoteUpdatedAt;
+          setLastCrossDeviceSyncAt(remoteUpdatedAt);
         }
+
         adminRevisionRef.current = remoteRev;
         hasSyncedAdminRevRef.current = true;
       } catch {
         // non-fatal
+      } finally {
+        if (!cancelled && !initialSyncDoneRef.current) {
+          initialSyncDoneRef.current = true;
+          setInitialSyncing(false);
+        }
       }
     };
 
-    void pullAdminState();
+    void pullCrossDeviceState(true);
     const timer = window.setInterval(() => {
-      void pullAdminState();
+      void pullCrossDeviceState(false);
     }, 8000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void pullCrossDeviceState(false);
+      }
+    };
+    const onFocus = () => {
+      void pullCrossDeviceState(false);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
     };
   }, [viewMode, rawEvents, showToast]);
 
@@ -848,8 +923,10 @@ export function App() {
     showToast,
   ]);
 
-  // Keep Parent Portal synced whenever progress or focus stats change
+  // Keep cross-device / Parent Portal synced whenever progress or focus stats change
+  // (guarded until initial server pull finishes so a fresh device never overwrites cloud progress)
   useEffect(() => {
+    if (!initialSyncDoneRef.current) return;
     const timer = window.setTimeout(() => {
       void syncProgressToParentPortalNow();
     }, 300);
@@ -1610,20 +1687,72 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F]">
-      <HeaderBar
-        selectedDate={selectedDate}
-        availableDates={availableDates}
-        dayLabel={dayLabel}
-        timezone={timezone}
-        onTimezoneChange={setTimezone}
-        onSelectDate={setSelectedDate}
-        completedCount={completedTodayCount}
-        totalStudyCount={actionableDayEvents.length}
-        onJumpToNow={handleJumpToNow}
-        deviceProfile={deviceProfile}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+    <div
+      className={`min-h-screen bg-[#F5F5F7] text-[#1D1D1F] ${
+        deviceProfile.type === "phone"
+          ? "pt-[calc(env(safe-area-inset-top)+56px)]"
+          : ""
+      }`}
+    >
+      {deviceProfile.type === "phone" ? (
+        <MobileZteDrawer
+          selectedDate={selectedDate}
+          availableDates={availableDates}
+          dayLabel={dayLabel}
+          timezone={timezone}
+          onTimezoneChange={setTimezone}
+          onSelectDate={setSelectedDate}
+          completedCount={completedTodayCount}
+          totalStudyCount={actionableDayEvents.length}
+          onJumpToNow={handleJumpToNow}
+          deviceProfile={deviceProfile}
+          initialSyncing={initialSyncing}
+          lastCrossDeviceSyncAt={lastCrossDeviceSyncAt}
+          manualSyncing={manualSyncStatus === "syncing"}
+          onManualSync={() => void handleManualSyncProgress()}
+          onOpenScheduleDrawer={() => setMobileScheduleOpen(true)}
+          onOpenAiWorkspace={() => {
+            setAiWorkspaceTab("tutor");
+            setAiWorkspaceOpen(true);
+          }}
+          onOpenParentPortal={() => {
+            void syncProgressToParentPortalNow().finally(() =>
+              setViewMode("parent")
+            );
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          isSignedIn={Boolean(currentUser)}
+          userEmail={currentUser?.email}
+          onSignInGoogle={() => void handleSignInGoogle()}
+        />
+      ) : (
+        <HeaderBar
+          selectedDate={selectedDate}
+          availableDates={availableDates}
+          dayLabel={dayLabel}
+          timezone={timezone}
+          onTimezoneChange={setTimezone}
+          onSelectDate={setSelectedDate}
+          completedCount={completedTodayCount}
+          totalStudyCount={actionableDayEvents.length}
+          onJumpToNow={handleJumpToNow}
+          deviceProfile={deviceProfile}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+
+      {initialSyncing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="studylaunch-shell mx-auto mt-2 max-w-[1440px] px-3 sm:px-6"
+        >
+          <div className="hig-hairline inline-flex items-center gap-2 rounded-full bg-white/90 px-3.5 py-1.5 text-[11px] font-medium text-[#005BB5] shadow-2xs">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-[#0071E3]" />
+            <span>正在获取手机与电脑最新同步进度...</span>
+          </div>
+        </div>
+      )}
 
       <DeviceWelcome
         deviceProfile={deviceProfile}
