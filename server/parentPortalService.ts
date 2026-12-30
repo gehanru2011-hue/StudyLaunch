@@ -98,6 +98,10 @@ type LocalStore = {
 };
 
 const memCache: Partial<LocalStore> = {};
+const lastCloudFetchAt: Partial<Record<keyof LocalStore, number>> = {};
+const dirtyCloudKeys = new Set<keyof LocalStore>();
+const CLOUD_READ_TTL_MS = 60_000;
+let firestoreWriteBackoffUntil = 0;
 let metadataTokenCache: { token: string; expiresAt: number } | null = null;
 
 // Password hashing (scrypt + 16-byte random salt) & HMAC-SHA256 session tokens
@@ -166,6 +170,7 @@ async function firestoreGetJson<T>(docPath: string): Promise<T | null> {
 }
 
 async function firestoreSetJson(docPath: string, data: unknown): Promise<boolean> {
+  if (Date.now() < firestoreWriteBackoffUntil) return false;
   const token = await getGcpAccessToken();
   if (!token) return false;
   const resp = await fetch(`${FIRESTORE_DOC_BASE}/${docPath}`, {
@@ -175,6 +180,9 @@ async function firestoreSetJson(docPath: string, data: unknown): Promise<boolean
     signal: AbortSignal.timeout(8000),
   });
   if (!resp.ok) {
+    if (resp.status === 429) {
+      firestoreWriteBackoffUntil = Date.now() + 5 * 60 * 1000;
+    }
     console.error("[Firestore PATCH failed]", docPath, resp.status, (await resp.text().catch(() => "")).slice(0, 200));
   }
   return resp.ok;
@@ -190,10 +198,33 @@ function writeLocalStore(patch: Partial<LocalStore>): void {
   catch {}
 }
 
+function getUpdatedAt(val: unknown): string {
+  return val && typeof val === "object" && typeof (val as { updatedAt?: unknown }).updatedAt === "string"
+    ? ((val as { updatedAt: string }).updatedAt)
+    : "";
+}
+
 async function loadDoc<K extends keyof LocalStore>(key: K): Promise<LocalStore[K] | null> {
+  const now = Date.now();
+  const cached = memCache[key];
+  // If local/memory state has unsynced writes (e.g. Firestore 429 quota), never overwrite it with stale cloud data
+  if (dirtyCloudKeys.has(key) && cached !== undefined) return cached;
+  if (cached !== undefined && now - (lastCloudFetchAt[key] || 0) < CLOUD_READ_TTL_MS) return cached;
+
   const remote = await firestoreGetJson<NonNullable<LocalStore[K]>>(`parentPortal/${key}`);
-  if (remote !== null && remote !== undefined) { memCache[key] = remote; return remote; }
-  if (memCache[key] !== undefined) return memCache[key]!;
+  lastCloudFetchAt[key] = now;
+  if (remote !== null && remote !== undefined) {
+    const localVal = cached ?? readLocalStore()[key];
+    const remoteTs = getUpdatedAt(remote);
+    const localTs = getUpdatedAt(localVal);
+    if (localVal !== undefined && localTs && (!remoteTs || localTs > remoteTs)) {
+      memCache[key] = localVal;
+      return localVal;
+    }
+    memCache[key] = remote;
+    return remote;
+  }
+  if (cached !== undefined) return cached;
   const local = readLocalStore()[key];
   if (local !== undefined) { memCache[key] = local; return local; }
   return null;
@@ -201,8 +232,14 @@ async function loadDoc<K extends keyof LocalStore>(key: K): Promise<LocalStore[K
 
 async function saveDoc<K extends keyof LocalStore>(key: K, value: NonNullable<LocalStore[K]>): Promise<boolean> {
   memCache[key] = value;
+  lastCloudFetchAt[key] = Date.now();
+  writeLocalStore({ [key]: value });
   const savedCloud = await firestoreSetJson(`parentPortal/${key}`, value);
-  if (!savedCloud) writeLocalStore({ [key]: value });
+  if (savedCloud) {
+    dirtyCloudKeys.delete(key);
+  } else {
+    dirtyCloudKeys.add(key);
+  }
   return savedCloud;
 }
 
