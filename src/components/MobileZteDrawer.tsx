@@ -109,18 +109,18 @@ export function MobileZteDrawer({
         </button>
       </div>
 
-      {/* Left Slide-Over Collapsible Drawer (ZTE Admin Panel Style) */}
+      {/* Left Slide-Over Collapsible Drawer (ZTE Admin Panel Style + Apple Spring Motion) */}
       {open && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="手机端折叠导航栏"
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-50 flex bg-black/45 backdrop-blur-xs"
+          className="motion-backdrop-in fixed inset-0 z-50 flex bg-black/45 backdrop-blur-xs"
         >
           <nav
             onClick={(e) => e.stopPropagation()}
-            className="hig-scroll flex h-full w-[84vw] max-w-[330px] flex-col overflow-y-auto bg-[#F5F5F7] pt-[env(safe-area-inset-top)] pb-[calc(16px+env(safe-area-inset-bottom))] shadow-2xl"
+            className="motion-drawer-left hig-scroll flex h-full w-[84vw] max-w-[330px] flex-col overflow-y-auto bg-[#F5F5F7] pt-[env(safe-area-inset-top)] pb-[calc(16px+env(safe-area-inset-bottom))] shadow-2xl"
           >
             {/* Top Brand & Status Card (ZTE-style dark/blue status summary block) */}
             <div className="bg-gradient-to-br from-[#1D1D1F] via-[#2C2C2E] to-[#005BB5] px-4 py-4 text-white">
@@ -197,6 +197,7 @@ export function MobileZteDrawer({
               <div className="hig-hairline overflow-hidden rounded-2xl bg-white">
                 <button
                   type="button"
+                  aria-expanded={dateGroupOpen}
                   onClick={() => setDateGroupOpen((v) => !v)}
                   className="flex w-full items-center justify-between px-3.5 py-3 text-left text-xs font-semibold text-[#1D1D1F]"
                 >
@@ -210,98 +211,102 @@ export function MobileZteDrawer({
                     )}
                   </span>
                   <ChevronDown
-                    className={`h-4 w-4 text-[#86868B] transition-transform ${
+                    className={`h-4 w-4 text-[#86868B] transition-transform duration-200 ${
                       dateGroupOpen ? "rotate-180" : ""
                     }`}
                     aria-hidden="true"
                   />
                 </button>
 
-                {dateGroupOpen && (
-                  <div className="hig-hairline-t space-y-2.5 px-3.5 py-3">
-                    <div className="hig-hairline flex items-center justify-between rounded-xl bg-[#F5F5F7] px-1 py-0.5">
-                      <button
-                        type="button"
-                        disabled={!canPrev}
-                        onClick={() => canPrev && onSelectDate(availableDates[idx - 1])}
-                        aria-label="前一天"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#1D1D1F] disabled:opacity-35"
-                      >
-                        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                <div className="motion-accordion" data-open={dateGroupOpen ? "true" : "false"}>
+                  <div className="motion-accordion-inner">
+                    <div className="hig-hairline-t space-y-2.5 px-3.5 py-3">
+                      <div className="hig-hairline flex items-center justify-between rounded-xl bg-[#F5F5F7] px-1 py-0.5">
+                        <button
+                          type="button"
+                          disabled={!canPrev}
+                          onClick={() => canPrev && onSelectDate(availableDates[idx - 1])}
+                          aria-label="前一天"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#1D1D1F] disabled:opacity-35"
+                        >
+                          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <select
+                          value={selectedDate}
+                          onChange={(e) => onSelectDate(e.target.value)}
+                          aria-label="选择学习日期"
+                          className="h-9 min-w-0 flex-1 bg-transparent text-center text-xs font-semibold text-[#1D1D1F] focus:outline-none"
+                        >
+                          {availableDates.map((d) => (
+                            <option key={d} value={d}>
+                              {formatChineseDate(d)}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!canNext}
+                          onClick={() => canNext && onSelectDate(availableDates[idx + 1])}
+                          aria-label="后一天"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#1D1D1F] disabled:opacity-35"
+                        >
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onJumpToNow();
+                            setOpen(false);
+                          }}
+                          className="hig-pill-primary inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-white"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                          <span>按当下进度继续</span>
+                        </button>
+                      </div>
+
                       <select
-                        value={selectedDate}
-                        onChange={(e) => onSelectDate(e.target.value)}
-                        aria-label="选择学习日期"
-                        className="h-9 min-w-0 flex-1 bg-transparent text-center text-xs font-semibold text-[#1D1D1F] focus:outline-none"
+                        value={timezone}
+                        onChange={(e) =>
+                          onTimezoneChange(e.target.value as DisplayTimezone)
+                        }
+                        aria-label="展示时区"
+                        className="hig-hairline h-10 w-full rounded-xl bg-[#FAFAFC] px-3 text-xs font-medium text-[#424245]"
                       >
-                        {availableDates.map((d) => (
-                          <option key={d} value={d}>
-                            {formatChineseDate(d)}
+                        {TIMEZONE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
                           </option>
                         ))}
                       </select>
-                      <button
-                        type="button"
-                        disabled={!canNext}
-                        onClick={() => canNext && onSelectDate(availableDates[idx + 1])}
-                        aria-label="后一天"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-[#1D1D1F] disabled:opacity-35"
-                      >
-                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                      </button>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onJumpToNow();
-                          setOpen(false);
-                        }}
-                        className="hig-pill-primary inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-white"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        <span>按当下进度继续</span>
-                      </button>
-                    </div>
-
-                    <select
-                      value={timezone}
-                      onChange={(e) =>
-                        onTimezoneChange(e.target.value as DisplayTimezone)
-                      }
-                      aria-label="展示时区"
-                      className="hig-hairline h-10 w-full rounded-xl bg-[#FAFAFC] px-3 text-xs font-medium text-[#424245]"
-                    >
-                      {TIMEZONE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
                   </div>
-                )}
+                </div>
               </div>
 
               {/* Accordion Section 2: Main Navigation Entries */}
               <div className="hig-hairline mt-3 overflow-hidden rounded-2xl bg-white">
                 <button
                   type="button"
+                  aria-expanded={toolsGroupOpen}
                   onClick={() => setToolsGroupOpen((v) => !v)}
                   className="flex w-full items-center justify-between px-3.5 py-3 text-left text-xs font-semibold text-[#1D1D1F]"
                 >
                   <span>快捷功能导航</span>
                   <ChevronDown
-                    className={`h-4 w-4 text-[#86868B] transition-transform ${
+                    className={`h-4 w-4 text-[#86868B] transition-transform duration-200 ${
                       toolsGroupOpen ? "rotate-180" : ""
                     }`}
                     aria-hidden="true"
                   />
                 </button>
 
-                {toolsGroupOpen && (
-                  <div className="hig-hairline-t divide-y divide-black/[0.05]">
+                <div className="motion-accordion" data-open={toolsGroupOpen ? "true" : "false"}>
+                  <div className="motion-accordion-inner">
+                    <div className="hig-hairline-t divide-y divide-black/[0.05]">
                     <button
                       type="button"
                       onClick={() => {
@@ -362,7 +367,8 @@ export function MobileZteDrawer({
                       <ChevronRight className="h-4 w-4 text-[#C7C7CC]" aria-hidden="true" />
                     </button>
                   </div>
-                )}
+                  </div>
+                </div>
               </div>
 
               {/* Cloud Account Quick Sign-In Footer */}

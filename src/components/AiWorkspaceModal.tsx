@@ -580,11 +580,11 @@ export function AiWorkspaceModal({
       aria-modal="true"
       aria-label="StudyLaunch AI 专区"
       onClick={onClose}
-      className="ai-workspace-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2.5 backdrop-blur-md sm:p-5"
+      className="motion-backdrop-in ai-workspace-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2.5 backdrop-blur-md sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="ai-workspace-sheet hig-panel flex h-[92dvh] w-full max-w-6xl flex-col overflow-hidden bg-[#F5F5F7] shadow-2xl"
+        className="motion-scale-in ai-workspace-sheet hig-panel flex h-[92dvh] w-full max-w-6xl flex-col overflow-hidden bg-[#F5F5F7] shadow-2xl"
       >
         {/* Top macOS-style Unified Titlebar */}
         <div className="hig-glass hig-hairline-b flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:gap-3 sm:px-5 sm:py-3">

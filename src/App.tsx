@@ -1882,11 +1882,11 @@ export function App() {
                 aria-modal="true"
                 aria-label="今日完整课表与工具"
                 onClick={() => setMobileScheduleOpen(false)}
-                className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-xs sm:items-center sm:p-4"
+                className="motion-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-xs sm:items-center sm:p-4"
               >
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="hig-scroll flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-[#F5F5F7] shadow-2xl sm:rounded-3xl"
+                  className="motion-sheet-up hig-scroll flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-[#F5F5F7] shadow-2xl sm:rounded-3xl"
                 >
                   <div className="hig-glass hig-hairline-b flex items-center justify-between px-4 py-3">
                     <span className="text-sm font-semibold text-[#1D1D1F]">
