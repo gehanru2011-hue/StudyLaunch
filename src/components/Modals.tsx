@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CloudDownload,
+  History,
+  LogIn,
+  Monitor,
   RotateCcw,
+  Smartphone,
   Sparkles,
+  Tablet,
   Trash2,
   X,
 } from "lucide-react";
@@ -12,6 +17,12 @@ import type {
   StudyEvent,
   StudySubject,
 } from "../types/study.js";
+import type { DeviceProfile } from "../utils/deviceProfile.js";
+import {
+  formatRelativeVisitTime,
+  type DeviceSessionSnapshot,
+  type DeviceUsageRecord,
+} from "../utils/deviceRecord.js";
 
 /**
  * Safari fallback for <dialog closedby="any"> light-dismiss per Modern Web Guidance.
@@ -87,6 +98,12 @@ interface SettingsModalProps {
   syncMessage: string | null;
   onResetToSnapshot: () => void;
   onClearPackCache: () => void;
+  deviceProfile?: DeviceProfile;
+  deviceRecord?: DeviceUsageRecord | null;
+  deviceHistory?: DeviceSessionSnapshot[];
+  isSignedIn?: boolean;
+  onSignInGoogle?: () => void;
+  onClearDeviceRecord?: () => void;
 }
 
 export function SettingsModal({
@@ -99,10 +116,23 @@ export function SettingsModal({
   syncMessage,
   onResetToSnapshot,
   onClearPackCache,
+  deviceProfile,
+  deviceRecord,
+  deviceHistory = [],
+  isSignedIn,
+  onSignInGoogle,
+  onClearDeviceRecord,
 }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useDialogLightDismiss(dialogRef, open, onClose);
+
+  const DeviceIcon =
+    deviceProfile?.type === "phone"
+      ? Smartphone
+      : deviceProfile?.type === "tablet"
+      ? Tablet
+      : Monitor;
 
   return (
     <dialog
@@ -128,7 +158,129 @@ export function SettingsModal({
           </button>
         </div>
 
-        <div className="space-y-4 overflow-y-auto px-5 py-4 text-xs">
+        <div className="hig-scroll max-h-[74dvh] space-y-4 overflow-y-auto px-5 py-4 text-xs">
+          {/* 0. Current Device Adaptation & Local Usage Record */}
+          {deviceProfile && (
+            <div className="hig-hairline space-y-3 rounded-2xl bg-[#FAFAFC] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-[#1D1D1F]">
+                  <DeviceIcon
+                    className="h-4 w-4 text-[#0071E3]"
+                    aria-hidden="true"
+                  />
+                  <span>当前设备适配与本机登录记录</span>
+                </div>
+                <span className="rounded-full bg-[#0071E3]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#005BB5]">
+                  {deviceProfile.typeLabel}模式 · {deviceProfile.dpiTier} ({deviceProfile.estimatedDpi} DPI)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded-xl bg-white px-3 py-2 shadow-2xs">
+                  <div className="text-[#86868B]">识别设备</div>
+                  <div className="mt-0.5 font-semibold text-[#1D1D1F]">
+                    {deviceProfile.label}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white px-3 py-2 shadow-2xs">
+                  <div className="text-[#86868B]">视口 / 屏幕 / 缩放</div>
+                  <div className="mt-0.5 font-semibold tabular-nums text-[#1D1D1F]">
+                    {deviceProfile.width}×{deviceProfile.height} · 字号 {deviceProfile.fontBasePx}px
+                  </div>
+                </div>
+              </div>
+
+              {deviceRecord && (
+                <div className="space-y-1.5 rounded-xl bg-white p-3 text-[11px] shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[#424245]">
+                    <span>
+                      本设备累计使用{" "}
+                      <strong className="text-[#1D1D1F] tabular-nums">
+                        {deviceRecord.visitCount}
+                      </strong>{" "}
+                      次
+                    </span>
+                    <span className="text-[#86868B]">
+                      设备编号 #{deviceRecord.deviceId.slice(0, 8)}
+                    </span>
+                  </div>
+                  <div className="text-[#6E6E73]">
+                    上次学习：
+                    {deviceRecord.lastStudentName
+                      ? `${deviceRecord.lastStudentName} · `
+                      : ""}
+                    {deviceRecord.lastEventTitle || "暂无课程记录"}
+                    {deviceRecord.lastDate ? ` (${deviceRecord.lastDate})` : ""}
+                  </div>
+                  {deviceRecord.lastCloudEmail && (
+                    <div className="text-[#005BB5]">
+                      上次云端账号：{deviceRecord.lastCloudEmail}
+                      {isSignedIn ? "（当前已登录）" : "（点击下方可一键重新登录）"}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {deviceHistory.length > 0 && (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1 text-[11px] font-medium text-[#6E6E73]">
+                    <History className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>本设备近期使用记录</span>
+                  </div>
+                  <div className="space-y-1">
+                    {deviceHistory.slice(0, 3).map((item, idx) => (
+                      <div
+                        key={`${item.visitedAt}-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] text-[#515154]"
+                      >
+                        <span className="truncate">
+                          {item.lastEventTitle || item.label}
+                          {item.lastDate ? ` · ${item.lastDate}` : ""}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-[#86868B] tabular-nums">
+                          {formatRelativeVisitTime(item.visitedAt)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!isSignedIn && onSignInGoogle && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onSignInGoogle();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-3.5 py-2 font-medium text-white transition hover:bg-[#0077ED]"
+                  >
+                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {deviceRecord?.lastCloudEmail
+                        ? "一键重新登录 Google"
+                        : "登录 Google 云端同步"}
+                    </span>
+                  </button>
+                )}
+                {deviceRecord && onClearDeviceRecord && (
+                  <button
+                    type="button"
+                    onClick={onClearDeviceRecord}
+                    className="hig-hairline inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 font-medium text-[#515154] transition hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>清除本设备使用记录</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-[10px] text-[#86868B]">
+                说明：设备使用记录仅保存在当前浏览器本地（localStorage），不保存任何密码或密钥。
+              </p>
+            </div>
+          )}
+
           {/* 1. Google Calendar Sync */}
           <div className="hig-hairline space-y-2.5 rounded-2xl p-4">
             <div className="flex items-center justify-between">

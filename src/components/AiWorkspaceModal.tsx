@@ -580,23 +580,23 @@ export function AiWorkspaceModal({
       aria-modal="true"
       aria-label="StudyLaunch AI 专区"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2.5 backdrop-blur-md sm:p-5"
+      className="ai-workspace-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2.5 backdrop-blur-md sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="hig-panel flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden bg-[#F5F5F7] shadow-2xl"
+        className="ai-workspace-sheet hig-panel flex h-[92dvh] w-full max-w-6xl flex-col overflow-hidden bg-[#F5F5F7] shadow-2xl"
       >
         {/* Top macOS-style Unified Titlebar */}
-        <div className="hig-glass hig-hairline-b flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#0A84FF] to-[#0071E3] text-white shadow-xs">
+        <div className="hig-glass hig-hairline-b flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-b from-[#0A84FF] to-[#0071E3] text-white shadow-xs sm:h-9 sm:w-9 sm:rounded-[12px]">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold tracking-[-0.015em] text-[#1D1D1F]">
                 StudyLaunch AI Studio
               </h2>
-              <p className="max-w-[260px] truncate text-[11px] text-[#6E6E73] sm:max-w-[360px]">
+              <p className="max-w-[200px] truncate text-[11px] text-[#6E6E73] sm:max-w-[360px]">
                 {event.title}
               </p>
             </div>

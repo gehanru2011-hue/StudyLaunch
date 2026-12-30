@@ -197,18 +197,18 @@ export function LearningPackPanel({
       </div>
 
       {/* Main Body */}
-      <div className="flex-1 space-y-4 px-6 py-5">
+      <div className="flex-1 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5">
         {/* TOP PROMINENT FOCUS TIMER BAR (Always at the very top, auto-starts on any link jump) */}
         <div
-          className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-5 py-4 transition-all ${
+          className={`flex flex-col gap-3.5 rounded-2xl border px-4 py-3.5 transition-all sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4 ${
             isTimerRunning
               ? "border-[#0071E3]/35 bg-gradient-to-r from-[#EBF5FF] via-white to-[#ECFDF5]/80 shadow-[0_8px_24px_-12px_rgba(0,113,227,0.28)]"
               : "border-black/[0.08] bg-gradient-to-r from-[#F5F5F7] via-white to-[#F5FAFF] shadow-2xs"
           }`}
         >
-          <div className="flex flex-wrap items-center gap-3.5">
+          <div className="flex items-start gap-3 sm:items-center sm:gap-3.5">
             <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl sm:h-11 sm:w-11 ${
                 isTimerRunning
                   ? "bg-[#0071E3] text-white shadow-sm"
                   : "bg-[#1D1D1F] text-white"
@@ -216,8 +216,8 @@ export function LearningPackPanel({
             >
               <Timer className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <span className="text-xs font-semibold tracking-wide text-[#515154]">
                   学习专注计时
                 </span>
@@ -231,7 +231,7 @@ export function LearningPackPanel({
                   </span>
                 ) : (
                   <span className="rounded-full bg-[#E5E5EA]/80 px-2.5 py-0.5 text-[11px] font-medium text-[#515154]">
-                    点击任意学习跳转链接将自动开始记录
+                    点击学习跳转链接自动开始
                   </span>
                 )}
               </div>
@@ -241,7 +241,7 @@ export function LearningPackPanel({
                 <span className="tabular-nums font-medium text-[#1D1D1F]">
                   {formatMmSs(focusRecord.awaySec)}
                 </span>
-                ) · 仅计时运行时静默记录，不弹警告框
+                ) · 仅计时运行时静默记录
               </p>
             </div>
           </div>
@@ -250,7 +250,7 @@ export function LearningPackPanel({
             <button
               type="button"
               onClick={onToggleTimer}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-xs font-semibold text-white transition ${
+              className={`hig-touch-target inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white transition sm:flex-none sm:px-5 ${
                 isTimerRunning
                   ? "bg-[#1D1D1F] hover:bg-[#3A3A3C]"
                   : "hig-pill-primary shadow-sm"

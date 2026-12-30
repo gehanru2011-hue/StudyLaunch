@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, ChevronRight } from "lucide-react";
+import DeviceWelcome from "./components/DeviceWelcome.js";
+import { Calendar, ChevronRight, X } from "lucide-react";
 import type { User } from "firebase/auth";
 import defaultScheduleData from "../data/schedule.json";
 import type {
@@ -25,6 +26,15 @@ import {
   type StoredLessonReport,
 } from "./components/AiWorkspaceModal.js";
 import { useStudyFocusTimer } from "./hooks/useStudyFocusTimer.js";
+import { useDeviceProfile } from "./hooks/useDeviceProfile.js";
+import {
+  clearDeviceRecord,
+  readDeviceHistory,
+  recordDeviceVisit,
+  updateDeviceRecordState,
+  type DeviceSessionSnapshot,
+  type DeviceUsageRecord,
+} from "./utils/deviceRecord.js";
 import type { GptBridgeConfig } from "./components/AiTutorBridgePanel.js";
 import { parseIcsContent } from "./utils/icsParser.js";
 import { buildOfflineFallbackPack } from "./utils/fallbackPack.js";
@@ -236,6 +246,19 @@ export function App() {
   const adminRevisionRef = useRef<number>(0);
   const hasSyncedAdminRevRef = useRef<boolean>(false);
 
+  // Multi-device & screen DPI profile (phone / tablet / desktop)
+  const deviceProfile = useDeviceProfile();
+  const [mobileScheduleOpen, setMobileScheduleOpen] = useState(false);
+  const [devicePrevRecord, setDevicePrevRecord] =
+    useState<DeviceUsageRecord | null>(null);
+  const [deviceCurrentRecord, setDeviceCurrentRecord] =
+    useState<DeviceUsageRecord | null>(null);
+  const [deviceHistory, setDeviceHistory] = useState<DeviceSessionSnapshot[]>(
+    []
+  );
+  const [deviceWelcomeDismissed, setDeviceWelcomeDismissed] = useState(false);
+  const deviceVisitRecordedRef = useRef(false);
+
   // Apple-style hover auto-expand / auto-collapse left calendar sidebar (desktop)
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState(false);
@@ -268,6 +291,7 @@ export function App() {
   const sidebarExpanded = sidebarHovered || sidebarPinned;
 
   const handleSidebarMouseEnter = () => {
+    if (deviceProfile.isTouch) return;
     if (sidebarLeaveTimerRef.current !== null) {
       window.clearTimeout(sidebarLeaveTimerRef.current);
       sidebarLeaveTimerRef.current = null;
@@ -276,7 +300,7 @@ export function App() {
   };
 
   const handleSidebarMouseLeave = () => {
-    if (sidebarPinned) return;
+    if (deviceProfile.isTouch || sidebarPinned) return;
     if (sidebarLeaveTimerRef.current !== null) {
       window.clearTimeout(sidebarLeaveTimerRef.current);
     }
@@ -1435,6 +1459,147 @@ export function App() {
     showToast(`已应用课表：${label}`);
   };
 
+  // Record this device visit once per page load (for quick-resume & re-login next time)
+  useEffect(() => {
+    if (deviceVisitRecordedRef.current) return;
+    deviceVisitRecordedRef.current = true;
+    const { prev, current } = recordDeviceVisit(deviceProfile, {
+      lastStudentId: activeStudentId,
+      lastStudentName: activeStudent?.name,
+      lastDate: selectedDate,
+      lastEventId: selectedEventId,
+      lastEventTitle: selectedEvent?.title,
+      lastCloudEmail: currentUser?.email ?? undefined,
+      lastCloudName: currentUser?.displayName ?? undefined,
+    });
+    setDevicePrevRecord(prev);
+    setDeviceCurrentRecord(current);
+    setDeviceHistory(readDeviceHistory());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep current device record synchronized with active lesson, student, and cloud account hint
+  useEffect(() => {
+    if (!deviceVisitRecordedRef.current) return;
+    const updated = updateDeviceRecordState(deviceProfile, {
+      lastStudentId: activeStudentId,
+      lastStudentName: activeStudent?.name,
+      lastDate: selectedDate,
+      lastEventId: selectedEventId,
+      lastEventTitle: selectedEvent?.title,
+      lastCloudEmail: currentUser?.email ?? undefined,
+      lastCloudName: currentUser?.displayName ?? undefined,
+    });
+    if (updated) {
+      setDeviceCurrentRecord(updated);
+    }
+  }, [
+    deviceProfile,
+    activeStudentId,
+    activeStudent?.name,
+    selectedDate,
+    selectedEventId,
+    selectedEvent?.title,
+    currentUser?.email,
+    currentUser?.displayName,
+  ]);
+
+  const handleResumeLastDeviceSession = () => {
+    if (!devicePrevRecord) return;
+    if (
+      devicePrevRecord.lastStudentId &&
+      devicePrevRecord.lastStudentId !== activeStudentId &&
+      students.some((s) => s.id === devicePrevRecord.lastStudentId)
+    ) {
+      handleSwitchStudent(devicePrevRecord.lastStudentId);
+    }
+    if (devicePrevRecord.lastDate) {
+      setSelectedDate(devicePrevRecord.lastDate);
+    }
+    if (devicePrevRecord.lastEventId) {
+      setSelectedEventId(devicePrevRecord.lastEventId);
+    }
+    setDeviceWelcomeDismissed(true);
+    showToast(
+      `已恢复本设备上次进度：${devicePrevRecord.lastEventTitle || devicePrevRecord.lastDate || "最近课程"}`
+    );
+  };
+
+  const handleClearDeviceRecord = () => {
+    clearDeviceRecord();
+    setDevicePrevRecord(null);
+    setDeviceCurrentRecord(null);
+    setDeviceHistory([]);
+    setDeviceWelcomeDismissed(true);
+    showToast("已清除本设备的本地使用记录。");
+  };
+
+  // Phone and narrow portrait tablets use a compact top course strip + slide-over schedule drawer
+  // so the Focus Timer & current lesson appear immediately at the top of the screen.
+  const useCompactMobileSchedule =
+    deviceProfile.type === "phone" ||
+    (deviceProfile.type === "tablet" &&
+      deviceProfile.orientation === "portrait" &&
+      deviceProfile.width < 900);
+
+  const scheduleTimelineElement = (
+    <ScheduleTimeline
+      selectedDate={selectedDate}
+      dayLabel={dayLabel}
+      events={dayEvents}
+      selectedEventId={selectedEventId}
+      timezone={timezone}
+      filterTab={filterTab}
+      showRoutines={showRoutines}
+      isPinned={sidebarPinned}
+      onTogglePin={() => {
+        setSidebarPinned((v) => !v);
+        if (deviceProfile.isTouch) setSidebarHovered(false);
+      }}
+      onFilterTabChange={setFilterTab}
+      onToggleShowRoutines={() => setShowRoutines((v) => !v)}
+      onSelectEvent={(ev) => {
+        setSelectedEventId(ev.id);
+        if (useCompactMobileSchedule) setMobileScheduleOpen(false);
+      }}
+      onLaunchDirectVideo={(ev) => {
+        if (useCompactMobileSchedule) setMobileScheduleOpen(false);
+        void handleDirectLaunchVideo(ev);
+      }}
+      launchingEventId={launchingEventId}
+      onToggleComplete={handleToggleComplete}
+      onImportIcsFile={(file) => void handleImportIcsFile(file)}
+      onOpenAddTask={() => {
+        setMobileScheduleOpen(false);
+        setAddTaskOpen(true);
+      }}
+      sourceMeta={sourceMeta}
+      activeStudentName={activeStudent?.name}
+      currentUser={currentUser}
+      cloudSyncStatus={cloudSyncStatus}
+      manualSyncStatus={manualSyncStatus}
+      lastManualSyncAt={lastManualSyncAt}
+      syncingGoogleCal={syncingGoogleCal}
+      onManualSyncProgress={() => void handleManualSyncProgress()}
+      onOpenScheduleBuilder={() => {
+        setMobileScheduleOpen(false);
+        setAiWorkspaceTab("tutor");
+        setAiWorkspaceOpen(true);
+      }}
+      onConnectGoogleCalendar={() => void handleConnectGoogleCalendar()}
+      onSignInGoogle={() => void handleSignInGoogle()}
+      onSignOut={() => void signOutUser()}
+      onOpenParentPortal={() => {
+        setMobileScheduleOpen(false);
+        void syncProgressToParentPortalNow().finally(() => setViewMode("parent"));
+      }}
+      onOpenSettings={() => {
+        setMobileScheduleOpen(false);
+        setSettingsOpen(true);
+      }}
+    />
+  );
+
   if (viewMode === "parent") {
     return (
       <ParentDashboard
@@ -1456,12 +1621,27 @@ export function App() {
         completedCount={completedTodayCount}
         totalStudyCount={actionableDayEvents.length}
         onJumpToNow={handleJumpToNow}
+        deviceProfile={deviceProfile}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <DeviceWelcome
+        deviceProfile={deviceProfile}
+        previousRecord={devicePrevRecord}
+        currentRecord={deviceCurrentRecord}
+        isSignedIn={Boolean(currentUser)}
+        currentUserEmail={currentUser?.email}
+        dismissed={deviceWelcomeDismissed}
+        onDismiss={() => setDeviceWelcomeDismissed(true)}
+        onResumeLastSession={handleResumeLastDeviceSession}
+        onQuickSignIn={() => void handleSignInGoogle()}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       {authBannerError && (
         <div
           role="alert"
-          className="mx-auto mt-3 flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 sm:px-6"
+          className="studylaunch-shell mx-auto mt-3 flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 sm:px-6"
         >
           <div className="hig-hairline flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E]">
             <span>Google 登录 / 授权提示：{authBannerError}</span>
@@ -1482,7 +1662,7 @@ export function App() {
       {adminPolicy.requireProctorReminder &&
         screenCaptureSupported &&
         !screenCaptureActive && (
-          <div className="hig-fade-up mx-auto mt-3 max-w-[1440px] px-4 sm:px-6">
+          <div className="studylaunch-shell hig-fade-up mx-auto mt-3 max-w-[1440px] px-4 sm:px-6">
             <div className="hig-hairline flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F0F7FF] px-4 py-2.5 text-xs text-[#005BB5]">
               <span>
                 管理员已开启「专注监考提醒」：开始专注学习前，建议点击下方「开启监考截屏」完成透明授权。
@@ -1502,138 +1682,203 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="hig-fade-up fixed right-5 bottom-5 z-40 max-w-sm rounded-full border border-white/15 bg-[#1D1D1F]/88 px-5 py-3 text-xs font-medium text-white shadow-[0_16px_40px_-8px_rgba(0,0,0,0.35)] backdrop-blur-xl"
+          className="hig-fade-up fixed right-4 bottom-5 z-40 max-w-[calc(100vw-32px)] rounded-full border border-white/15 bg-[#1D1D1F]/88 px-5 py-3 text-xs font-medium text-white shadow-[0_16px_40px_-8px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:right-5 sm:max-w-sm"
         >
           {toast}
         </div>
       )}
 
-      <main className="mx-auto flex max-w-[1440px] flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row lg:items-start">
-        {/* Apple Liquid Glass Sticky Floating Sidebar (exact original position, stays floating on scroll, expands on hover) */}
-        <aside
-          aria-label="自动折叠日历侧边栏"
-          data-expanded={sidebarExpanded ? "true" : "false"}
-          onMouseEnter={handleSidebarMouseEnter}
-          onMouseLeave={handleSidebarMouseLeave}
-          onFocus={handleSidebarMouseEnter}
-          className={`apple-sidebar-shell relative w-full shrink-0 lg:sticky lg:top-[84px] lg:z-30 lg:overflow-hidden ${
-            sidebarExpanded ? "lg:w-[420px]" : "lg:w-[76px]"
-          }`}
-        >
-          {/* Desktop Collapsed Slim Rail (in-flow when collapsed so capsule hugs content tightly with zero blank space) */}
-          <div
-            onClick={() => setSidebarHovered(true)}
-            aria-hidden={sidebarExpanded}
+      <main className="studylaunch-shell mx-auto flex max-w-[1440px] flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row lg:items-start">
+        {useCompactMobileSchedule ? (
+          /* Phone & Portrait Tablet: Compact Horizontal Course Strip + Slide-Over Full Schedule Sheet */
+          <section
+            aria-label="今日课程快捷切换栏"
+            className="hig-panel w-full p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]">
+                  <Calendar className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="leading-tight">
+                  <div className="text-xs font-semibold text-[#1D1D1F]">
+                    今日课表 · {completedTodayCount}/{actionableDayEvents.length} 已打卡
+                  </div>
+                  <div className="text-[11px] text-[#6E6E73]">
+                    左右滑动切课，或展开完整日历与云端工具
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileScheduleOpen(true)}
+                className="hig-hairline hig-touch-target inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F5F5F7] px-3 text-xs font-semibold text-[#0071E3] transition active:bg-[#EBF5FF]"
+              >
+                <span>完整课表</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {actionableDayEvents.length > 0 && (
+              <div className="hig-scroll-x mt-2.5 flex items-center gap-2 pb-0.5">
+                {actionableDayEvents.map((ev) => {
+                  const vis = getEventVisual(ev);
+                  const active = ev.id === selectedEventId;
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      onClick={() => setSelectedEventId(ev.id)}
+                      className={`hig-touch-target inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition ${
+                        active
+                          ? "bg-[#0071E3] text-white shadow-xs"
+                          : ev.completed
+                          ? "border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
+                          : "hig-hairline bg-[#FAFAFC] text-[#1D1D1F]"
+                      }`}
+                    >
+                      <span aria-hidden="true">{vis.emoji}</span>
+                      <span className="tabular-nums opacity-80">{ev.startTime}</span>
+                      <span className="max-w-[130px] truncate">{ev.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Mobile / Portrait-Tablet Slide-Over Schedule Drawer */}
+            {mobileScheduleOpen && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="今日完整课表与工具"
+                onClick={() => setMobileScheduleOpen(false)}
+                className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-xs sm:items-center sm:p-4"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="hig-scroll flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-[#F5F5F7] shadow-2xl sm:rounded-3xl"
+                >
+                  <div className="hig-glass hig-hairline-b flex items-center justify-between px-4 py-3">
+                    <span className="text-sm font-semibold text-[#1D1D1F]">
+                      今日完整课表与云端工具
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMobileScheduleOpen(false)}
+                      aria-label="关闭课表抽屉"
+                      className="hig-touch-target flex items-center justify-center rounded-full bg-white/80 text-[#515154]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="hig-scroll overflow-y-auto p-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+                    {scheduleTimelineElement}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : (
+          /* Desktop & Landscape Tablet: Apple Liquid Glass Sticky Floating Sidebar */
+          <aside
+            aria-label="自动折叠日历侧边栏"
             data-expanded={sidebarExpanded ? "true" : "false"}
-            title="鼠标移入或点击自动展开今日日历"
-            className={`apple-sidebar-rail hidden cursor-pointer flex-col items-center gap-3 py-4 lg:flex lg:w-[76px] ${
-              sidebarExpanded
-                ? "pointer-events-none opacity-0 scale-90 lg:absolute lg:top-0 lg:left-0 lg:z-10"
-                : "pointer-events-auto relative z-10 opacity-100 scale-100"
+            onMouseEnter={handleSidebarMouseEnter}
+            onMouseLeave={handleSidebarMouseLeave}
+            onFocus={handleSidebarMouseEnter}
+            className={`apple-sidebar-shell relative w-full shrink-0 lg:sticky lg:top-[84px] lg:z-30 lg:overflow-hidden ${
+              sidebarExpanded ? "lg:w-[420px]" : "lg:w-[76px]"
             }`}
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-gradient-to-b from-[#0A84FF]/18 to-[#0071E3]/10 text-[#0071E3] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
-              <Calendar className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div className="text-center leading-tight">
-              <div className="text-[11px] font-bold tabular-nums text-[#1D1D1F]">
-                {selectedDate.slice(5)}
-              </div>
-              <div className="mt-0.5 text-[10px] font-semibold text-[#0071E3]">
-                {completedTodayCount}/{actionableDayEvents.length}
-              </div>
-            </div>
-
-            <div className="hig-hairline-t w-8" />
-
-            {/* Compact vertical dots for today's study courses */}
-            <div className="hig-scroll flex max-h-[52vh] flex-col items-center gap-2 overflow-y-auto px-1 py-0.5">
-              {actionableDayEvents.map((ev) => {
-                const vis = getEventVisual(ev);
-                const active = ev.id === selectedEventId;
-                return (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    tabIndex={sidebarExpanded ? -1 : 0}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedEventId(ev.id);
-                    }}
-                    title={`${ev.startTime} ${ev.title}${ev.completed ? "（已打卡）" : ""}`}
-                    className={`relative flex h-9 w-9 items-center justify-center rounded-xl text-sm transition ${
-                      active
-                        ? "bg-[#0071E3] text-white shadow-xs ring-2 ring-[#0071E3]/25"
-                        : ev.completed
-                        ? "bg-[#ECFDF5]/90 text-[#047857]"
-                        : "bg-white/75 text-[#1D1D1F] hover:bg-white"
-                    }`}
-                  >
-                    <span aria-hidden="true">{vis.emoji}</span>
-                    {ev.completed && (
-                      <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#10B981]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-1 flex flex-col items-center gap-1 text-[10px] font-medium text-[#6E6E73]">
-              <ChevronRight className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-              <span className="tracking-tight">日历</span>
-            </div>
-          </div>
-
-          {/* Full Calendar Timeline: out-of-flow when collapsed so it never stretches the collapsed capsule height */}
-          <div
-            aria-hidden={!sidebarExpanded}
-            data-expanded={sidebarExpanded ? "true" : "false"}
-            className={`apple-sidebar-content z-[1] w-full lg:w-[420px] ${
-              sidebarExpanded
-                ? "pointer-events-auto relative opacity-100 translate-x-0 scale-100"
-                : "lg:pointer-events-none lg:absolute lg:top-0 lg:left-0 lg:opacity-0 lg:-translate-x-5 lg:scale-[0.96]"
-            }`}
-          >
-            <ScheduleTimeline
-              selectedDate={selectedDate}
-              dayLabel={dayLabel}
-              events={dayEvents}
-              selectedEventId={selectedEventId}
-              timezone={timezone}
-              filterTab={filterTab}
-              showRoutines={showRoutines}
-              isPinned={sidebarPinned}
-              onTogglePin={() => setSidebarPinned((v) => !v)}
-              onFilterTabChange={setFilterTab}
-              onToggleShowRoutines={() => setShowRoutines((v) => !v)}
-              onSelectEvent={(ev) => setSelectedEventId(ev.id)}
-              onLaunchDirectVideo={(ev) => void handleDirectLaunchVideo(ev)}
-              launchingEventId={launchingEventId}
-              onToggleComplete={handleToggleComplete}
-              onImportIcsFile={(file) => void handleImportIcsFile(file)}
-              onOpenAddTask={() => setAddTaskOpen(true)}
-              sourceMeta={sourceMeta}
-              activeStudentName={activeStudent?.name}
-              currentUser={currentUser}
-              cloudSyncStatus={cloudSyncStatus}
-              manualSyncStatus={manualSyncStatus}
-              lastManualSyncAt={lastManualSyncAt}
-              syncingGoogleCal={syncingGoogleCal}
-              onManualSyncProgress={() => void handleManualSyncProgress()}
-              onOpenScheduleBuilder={() => {
-                setAiWorkspaceTab("tutor");
-                setAiWorkspaceOpen(true);
+            {/* Desktop / Landscape Tablet Collapsed Slim Rail */}
+            <div
+              onClick={() => {
+                if (deviceProfile.isTouch) {
+                  setSidebarPinned((v) => !v);
+                } else {
+                  setSidebarHovered(true);
+                }
               }}
-              onConnectGoogleCalendar={() => void handleConnectGoogleCalendar()}
-              onSignInGoogle={() => void handleSignInGoogle()}
-              onSignOut={() => void signOutUser()}
-              onOpenParentPortal={() => {
-                void syncProgressToParentPortalNow().finally(() => setViewMode("parent"));
-              }}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
-          </div>
-        </aside>
+              aria-hidden={sidebarExpanded}
+              data-expanded={sidebarExpanded ? "true" : "false"}
+              title={
+                deviceProfile.isTouch
+                  ? "点击展开或收起今日日历"
+                  : "鼠标移入或点击自动展开今日日历"
+              }
+              className={`apple-sidebar-rail hidden cursor-pointer flex-col items-center gap-3 py-4 lg:flex lg:w-[76px] ${
+                sidebarExpanded
+                  ? "pointer-events-none opacity-0 scale-90 lg:absolute lg:top-0 lg:left-0 lg:z-10"
+                  : "pointer-events-auto relative z-10 opacity-100 scale-100"
+              }`}
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-gradient-to-b from-[#0A84FF]/18 to-[#0071E3]/10 text-[#0071E3] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+                <Calendar className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="text-center leading-tight">
+                <div className="text-[11px] font-bold tabular-nums text-[#1D1D1F]">
+                  {selectedDate.slice(5)}
+                </div>
+                <div className="mt-0.5 text-[10px] font-semibold text-[#0071E3]">
+                  {completedTodayCount}/{actionableDayEvents.length}
+                </div>
+              </div>
+
+              <div className="hig-hairline-t w-8" />
+
+              {/* Compact vertical dots for today's study courses */}
+              <div className="hig-scroll flex max-h-[52vh] flex-col items-center gap-2 overflow-y-auto px-1 py-0.5">
+                {actionableDayEvents.map((ev) => {
+                  const vis = getEventVisual(ev);
+                  const active = ev.id === selectedEventId;
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      tabIndex={sidebarExpanded ? -1 : 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedEventId(ev.id);
+                      }}
+                      title={`${ev.startTime} ${ev.title}${ev.completed ? "（已打卡）" : ""}`}
+                      className={`relative flex h-9 w-9 items-center justify-center rounded-xl text-sm transition ${
+                        active
+                          ? "bg-[#0071E3] text-white shadow-xs ring-2 ring-[#0071E3]/25"
+                          : ev.completed
+                          ? "bg-[#ECFDF5]/90 text-[#047857]"
+                          : "bg-white/75 text-[#1D1D1F] hover:bg-white"
+                      }`}
+                    >
+                      <span aria-hidden="true">{vis.emoji}</span>
+                      {ev.completed && (
+                        <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#10B981]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-1 flex flex-col items-center gap-1 text-[10px] font-medium text-[#6E6E73]">
+                <ChevronRight className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+                <span className="tracking-tight">日历</span>
+              </div>
+            </div>
+
+            {/* Full Calendar Timeline: out-of-flow when collapsed so it never stretches the collapsed capsule height */}
+            <div
+              aria-hidden={!sidebarExpanded}
+              data-expanded={sidebarExpanded ? "true" : "false"}
+              className={`apple-sidebar-content z-[1] w-full lg:w-[420px] ${
+                sidebarExpanded
+                  ? "pointer-events-auto relative opacity-100 translate-x-0 scale-100"
+                  : "lg:pointer-events-none lg:absolute lg:top-0 lg:left-0 lg:opacity-0 lg:-translate-x-5 lg:scale-[0.96]"
+              }`}
+            >
+              {scheduleTimelineElement}
+            </div>
+          </aside>
+        )}
 
         <div className="min-w-0 flex-1">
           <LearningPackPanel
@@ -1748,6 +1993,12 @@ export function App() {
         syncMessage={syncMessage}
         onResetToSnapshot={handleResetToSnapshot}
         onClearPackCache={handleClearPackCache}
+        deviceProfile={deviceProfile}
+        deviceRecord={deviceCurrentRecord}
+        deviceHistory={deviceHistory}
+        isSignedIn={Boolean(currentUser)}
+        onSignInGoogle={() => void handleSignInGoogle()}
+        onClearDeviceRecord={handleClearDeviceRecord}
       />
 
       <AddTaskModal

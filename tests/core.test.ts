@@ -209,3 +209,44 @@ describe("Sign in with ChatGPT OAuth non-downgrade guard", () => {
   });
 });
 
+
+import {
+  classifyDevice,
+  computeDeviceScale,
+} from "../src/utils/deviceProfile.js";
+
+describe("deviceProfile", () => {
+  it("classifies phone, tablet (including iPadOS desktop UA & Android tablet), and desktop", () => {
+    expect(
+      classifyDevice({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", width: 390, height: 844, touchPoints: 5, coarse: true })
+    ).toBe("phone");
+    expect(
+      classifyDevice({ ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile", width: 412, height: 915, touchPoints: 5, coarse: true })
+    ).toBe("phone");
+    expect(
+      classifyDevice({ ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", width: 820, height: 1180, touchPoints: 5, coarse: true })
+    ).toBe("tablet");
+    expect(
+      classifyDevice({ ua: "Mozilla/5.0 (Linux; Android 14; SM-X910) AppleWebKit/537.36", width: 1024, height: 768, touchPoints: 5, coarse: true })
+    ).toBe("tablet");
+    expect(
+      classifyDevice({ ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", width: 1440, height: 900, touchPoints: 0, coarse: false })
+    ).toBe("desktop");
+  });
+
+  it("computes DPI tier, estimated DPI, root font size, and touch target size per device", () => {
+    const phone3x = computeDeviceScale("phone", 3, 390);
+    expect(phone3x.dpiTier).toBe("3x");
+    expect(phone3x.estimatedDpi).toBe(288);
+    expect(phone3x.tapMinPx).toBe(44);
+
+    const tablet2x = computeDeviceScale("tablet", 2, 820);
+    expect(tablet2x.dpiTier).toBe("2x");
+    expect(tablet2x.estimatedDpi).toBe(192);
+    expect(tablet2x.tapMinPx).toBe(44);
+
+    const desktop4k = computeDeviceScale("desktop", 2, 2560);
+    expect(desktop4k.dpiTier).toBe("2x");
+    expect(desktop4k.fontBasePx).toBeGreaterThan(16);
+  });
+});
