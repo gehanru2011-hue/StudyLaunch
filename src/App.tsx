@@ -362,6 +362,7 @@ export function App() {
           body: JSON.stringify({
             completedIds, completedKeys, checklistMap: nextChecklist, distractionMap,
             lessonNotesMap: nextNotes, lessonReportsMap: nextReports, sm2Map: nextSm2,
+            customEvents: rawEvents, sourceMeta, students, activeStudentId, timezone,
             lastDate: selectedDate, lastEventId: selectedEventId || undefined, lastEventTitle: selectedEvent?.title,
             sourceLabel: sourceMeta.label, activityLog: nextLog.slice(0, 60),
             updatedAt: new Date().toISOString(), baseAdminRevision: adminRevisionRef.current,
@@ -389,10 +390,10 @@ export function App() {
         return { ok: false, error: err instanceof Error ? err.message : "网络连接失败" };
       }
     },
-    [completedMap, checklistMap, activityLog, rawEvents, distractionMap, lessonNotesMap, lessonReportsMap, sm2Map, selectedDate, selectedEventId, selectedEvent?.title, sourceMeta.label, showToast]
+    [completedMap, checklistMap, activityLog, rawEvents, sourceMeta, students, activeStudentId, timezone, distractionMap, lessonNotesMap, lessonReportsMap, sm2Map, selectedDate, selectedEventId, selectedEvent?.title, showToast]
   );
 
-  // Cross-device progress, notes, mistakes & SM-2 sync: pull before enabling auto-push, plus 8s / focus / visibility polling
+  // Cross-device full-state sync: pull ALL data before entering page, plus 8s / focus / visibility polling
   useEffect(() => {
     if (viewMode !== "study") return;
     let cancelled = false;
@@ -402,9 +403,11 @@ export function App() {
         if (!resp.ok || cancelled) return;
         const data = (await resp.json()) as {
           policy?: AdminPolicy; adminRevision?: number; completedIds?: string[]; completedKeys?: string[];
-          checklistMap?: Record<string, boolean[]>; lessonNotesMap?: Record<string, LessonNoteItem[]>;
-          lessonReportsMap?: Record<string, StoredLessonReport>; sm2Map?: Record<string, Sm2ReviewCard>;
-          lastDate?: string; lastEventId?: string; updatedAt?: string;
+          checklistMap?: Record<string, boolean[]>; distractionMap?: Record<string, { awayCount: number; awaySec: number; focusSec: number }>;
+          lessonNotesMap?: Record<string, LessonNoteItem[]>; lessonReportsMap?: Record<string, StoredLessonReport>;
+          sm2Map?: Record<string, Sm2ReviewCard>; customEvents?: StudyEvent[]; sourceMeta?: ScheduleSourceMeta | null;
+          students?: StudentProfile[]; activeStudentId?: string; timezone?: DisplayTimezone;
+          activityLog?: ActivityEntry[]; lastDate?: string; lastEventId?: string; updatedAt?: string;
         };
         if (cancelled) return;
         if (data.policy) setAdminPolicy(data.policy);
@@ -417,6 +420,8 @@ export function App() {
             (data.lessonNotesMap && Object.keys(data.lessonNotesMap).length) ||
             (data.lessonReportsMap && Object.keys(data.lessonReportsMap).length) ||
             (data.sm2Map && Object.keys(data.sm2Map).length) ||
+            (data.customEvents && data.customEvents.length) ||
+            (data.students && data.students.length) ||
             data.lastDate || remoteRev > 0
           )
         );
@@ -424,7 +429,32 @@ export function App() {
         const isNewer = hasRemoteData && (isInitial || (remoteUpdatedAt !== "" && remoteUpdatedAt > lastRemoteUpdatedAtRef.current));
 
         if (isAdminOverride || isNewer) {
-          setCompletedMap(buildAuthoritativeMap(rawEvents, data.completedIds, data.completedKeys));
+          const effectiveEvents = Array.isArray(data.customEvents) && data.customEvents.length > 0 ? data.customEvents : rawEvents;
+          if (Array.isArray(data.customEvents) && data.customEvents.length > 0) {
+            setRawEvents(data.customEvents);
+            writeLocal(STORAGE_KEYS.EVENTS, data.customEvents);
+          }
+          if (data.sourceMeta && typeof data.sourceMeta === "object") {
+            setSourceMeta(data.sourceMeta);
+            writeLocal(STORAGE_KEYS.SOURCE_META, data.sourceMeta);
+          }
+          if (Array.isArray(data.students) && data.students.length > 0) {
+            setStudents(data.students);
+            writeLocal(STORAGE_KEYS.STUDENTS, data.students);
+          }
+          if (data.activeStudentId) {
+            setActiveStudentId(data.activeStudentId);
+            try { localStorage.setItem(STORAGE_KEYS.ACTIVE_STUDENT, data.activeStudentId); } catch { /* ignore */ }
+          }
+          if (data.timezone) setTimezone(data.timezone);
+          if (Array.isArray(data.activityLog) && data.activityLog.length > 0) {
+            setActivityLog(data.activityLog);
+            writeLocal(STORAGE_KEYS.ACTIVITY_LOG, data.activityLog);
+          }
+          if (data.distractionMap && Object.keys(data.distractionMap).length) {
+            writeLocal("studylaunch.distractionMap.v1", data.distractionMap);
+          }
+          setCompletedMap(buildAuthoritativeMap(effectiveEvents, data.completedIds, data.completedKeys));
           if (data.checklistMap && Object.keys(data.checklistMap).length) setChecklistMap((prev) => ({ ...prev, ...data.checklistMap }));
           if (data.lessonNotesMap && Object.keys(data.lessonNotesMap).length) {
             setLessonNotesMap((prev) => {
@@ -442,7 +472,7 @@ export function App() {
           }
           if (isInitial) { if (data.lastDate) setSelectedDate(data.lastDate); if (data.lastEventId) setSelectedEventId(data.lastEventId); }
           if (remoteUpdatedAt) { lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt); }
-          if (hasSyncedAdminRevRef.current) showToast(isAdminOverride ? "后台管理员已调整学习进度，当前页面已实时同步。" : "检测到另一台设备更新了进度、笔记或错题，已自动同步。");
+          if (hasSyncedAdminRevRef.current) showToast(isAdminOverride ? "后台管理员已调整学习进度，当前页面已实时同步。" : "检测到另一台设备更新了课表、进度、笔记或错题，已自动同步。");
         } else if (remoteUpdatedAt) {
           lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt);
         }
@@ -453,13 +483,16 @@ export function App() {
       }
     };
 
+    const initialTimeout = window.setTimeout(() => {
+      if (!cancelled && !initialSyncDoneRef.current) { initialSyncDoneRef.current = true; setInitialSyncing(false); }
+    }, 2500);
     void pullCrossDeviceState(true);
     const timer = window.setInterval(() => void pullCrossDeviceState(false), 8000);
     const onVis = () => { if (document.visibilityState === "visible") void pullCrossDeviceState(false); };
     const onFocus = () => void pullCrossDeviceState(false);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onFocus);
-    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onFocus); };
+    return () => { cancelled = true; window.clearTimeout(initialTimeout); window.clearInterval(timer); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onFocus); };
   }, [viewMode, rawEvents, showToast]);
 
   const handleManualSyncProgress = useCallback(async () => {
@@ -849,6 +882,18 @@ export function App() {
       <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-[#F5F5F7] text-xs text-[#6E6E73]">正在加载家长监督后台...</div>}>
         <ParentDashboard allEvents={events} onBackToStudy={() => setViewMode("study")} />
       </Suspense>
+    );
+  }
+
+  if (initialSyncing) {
+    return (
+      <div role="status" aria-live="polite" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F5F5F7] px-6 text-center text-[#1D1D1F]">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-sm">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#0071E3] border-t-transparent" />
+        </div>
+        <div className="text-sm font-semibold">正在同步手机与电脑全部数据...</div>
+        <p className="max-w-xs text-xs text-[#6E6E73]">正在核对课表、打卡进度、笔记、错题、结课报告与 SM-2 复盘状态，确保各端完全一致</p>
+      </div>
     );
   }
 

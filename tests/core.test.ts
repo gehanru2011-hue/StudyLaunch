@@ -251,7 +251,11 @@ describe("deviceProfile", () => {
   });
 });
 
-import { validateStrongPassword } from "../server/parentPortalService.js";
+import {
+  loadParentProgressSnapshot,
+  saveParentProgressSnapshot,
+  validateStrongPassword,
+} from "../server/parentPortalService.js";
 
 describe("parentPortal password security", () => {
   it("rejects short, single-class, and common weak passwords; accepts strong ones", () => {
@@ -262,3 +266,57 @@ describe("parentPortal password security", () => {
     expect(validateStrongPassword("Study2026!")).toBeNull();
   });
 });
+
+describe("cross-device full-state sync", () => {
+  it("round-trips progress, notes, mistakes, reports, SM-2, custom events, students, and timezone across devices", async () => {
+    const before = await loadParentProgressSnapshot();
+    try {
+      const payload = {
+        completedIds: ["ev-sync-1"],
+        completedKeys: ["2026-12-29|数学函数单调性"],
+        checklistMap: { "ev-sync-1": [true, false, true] },
+        distractionMap: { "ev-sync-1": { awayCount: 1, awaySec: 12, focusSec: 900 } },
+        lessonNotesMap: {
+          "ev-sync-1": [
+            { id: "n-1", kind: "doubt", text: "定义域边界开闭区间容易弄混", createdAt: "2026-12-29T10:00:00.000Z" },
+            { id: "n-2", kind: "note", text: "先求定义域再判单调性", createdAt: "2026-12-29T10:05:00.000Z" },
+          ],
+        },
+        lessonReportsMap: {
+          "ev-sync-1": { title: "函数单调性结课报告", markdown: "# 总结\n已掌握", modelUsed: "gpt-4o-mini", source: "openai-compatible", generatedAt: "2026-12-29T10:30:00.000Z" },
+        },
+        sm2Map: {
+          "ev-sync-1": { eventId: "ev-sync-1", easiness: 2.6, intervalDays: 3, repetitions: 2, nextReviewDate: "2027-01-01" },
+        },
+        customEvents: [{ id: "ev-sync-1", date: "2026-12-29", startTime: "08:30", endTime: "09:45", title: "数学函数单调性", description: "测试", category: "study", subject: "数学", completed: true }],
+        sourceMeta: { type: "ics", label: "跨端测试课表 (1 节)", updatedAt: "2026-12-29T10:00:00.000Z", eventCount: 1 },
+        students: [{ id: "default", name: "测试同学", grade: "高一", textbookEdition: "人教A版", createdAt: "2026-12-29T00:00:00.000Z" }],
+        activeStudentId: "default",
+        timezone: "Asia/Tokyo",
+        lastDate: "2026-12-29",
+        lastEventId: "ev-sync-1",
+        lastEventTitle: "数学函数单调性",
+        activityLog: [{ eventId: "ev-sync-1", title: "数学函数单调性", subject: "数学", date: "2026-12-29", action: "completed" as const, timestamp: "2026-12-29T10:30:00.000Z" }],
+        updatedAt: new Date().toISOString(),
+      };
+      const saved = await saveParentProgressSnapshot(payload, { isAdmin: true });
+      expect(saved.completedCount).toBe(1);
+
+      const loaded = await loadParentProgressSnapshot();
+      expect(loaded.completedIds).toEqual(payload.completedIds);
+      expect(loaded.checklistMap).toEqual(payload.checklistMap);
+      expect(loaded.distractionMap).toEqual(payload.distractionMap);
+      expect(loaded.lessonNotesMap).toEqual(payload.lessonNotesMap);
+      expect(loaded.lessonReportsMap).toEqual(payload.lessonReportsMap);
+      expect(loaded.sm2Map).toEqual(payload.sm2Map);
+      expect(loaded.customEvents).toEqual(payload.customEvents);
+      expect(loaded.sourceMeta).toEqual(payload.sourceMeta);
+      expect(loaded.students).toEqual(payload.students);
+      expect(loaded.activeStudentId).toBe("default");
+      expect(loaded.timezone).toBe("Asia/Tokyo");
+    } finally {
+      await saveParentProgressSnapshot(before, { isAdmin: true });
+    }
+  });
+});
+

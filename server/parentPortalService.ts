@@ -50,6 +50,11 @@ export interface ParentProgressSnapshot {
   lessonNotesMap?: Record<string, unknown[]>;
   lessonReportsMap?: Record<string, unknown>;
   sm2Map?: Record<string, unknown>;
+  customEvents?: unknown[];
+  sourceMeta?: Record<string, unknown>;
+  students?: unknown[];
+  activeStudentId?: string;
+  timezone?: string;
   lastDate: string;
   lastEventId?: string;
   lastEventTitle?: string;
@@ -267,6 +272,11 @@ export async function saveParentProgressSnapshot(
     lessonNotesMap: snapshot.lessonNotesMap ?? existing.lessonNotesMap ?? {},
     lessonReportsMap: snapshot.lessonReportsMap ?? existing.lessonReportsMap ?? {},
     sm2Map: snapshot.sm2Map ?? existing.sm2Map ?? {},
+    customEvents: Array.isArray(snapshot.customEvents) ? snapshot.customEvents.slice(0, 500) : existing.customEvents,
+    sourceMeta: snapshot.sourceMeta ?? existing.sourceMeta,
+    students: Array.isArray(snapshot.students) ? snapshot.students.slice(0, 20) : existing.students,
+    activeStudentId: snapshot.activeStudentId ?? existing.activeStudentId,
+    timezone: snapshot.timezone ?? existing.timezone,
     lastDate: snapshot.lastDate || "2026-12-29",
     lastEventId: snapshot.lastEventId,
     lastEventTitle: snapshot.lastEventTitle,
