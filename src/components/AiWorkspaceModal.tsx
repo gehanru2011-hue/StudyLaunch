@@ -116,8 +116,11 @@ export function AiWorkspaceModal({
         setNotes(Array.isArray(parsed) ? parsed : []);
       } catch { setNotes([]); }
     }
-    setReportError(null); setDoubtError(null); setChatError(null);
   }, [event.id, syncedNotes]);
+
+  useEffect(() => {
+    setReportError(null); setDoubtError(null); setChatError(null);
+  }, [event.id]);
 
   useEffect(() => {
     if (syncedChat !== undefined) {

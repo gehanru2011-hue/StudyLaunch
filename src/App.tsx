@@ -14,7 +14,7 @@ import { LearningPackPanel } from "./components/LearningPackPanel.js";
 import { AddTaskModal, SettingsModal } from "./components/Modals.js";
 import { DigestReviewPanel } from "./components/DigestReviewPanel.js";
 import type { AiWorkspaceTab, ChatMessage, LessonNoteItem, StoredLessonReport } from "./components/AiWorkspaceModal.js";
-import { compactChatMapForSync, mergeDistractionMaps, mergeSm2Maps } from "./utils/syncMerge.js";
+import { compactChatMapForSync, mergeSm2Maps } from "./utils/syncMerge.js";
 import { useStudyFocusTimer } from "./hooks/useStudyFocusTimer.js";
 import { useDeviceProfile } from "./hooks/useDeviceProfile.js";
 import {
@@ -111,11 +111,19 @@ export function App() {
   const [biliPickCache, setBiliPickCache] = useState<Record<string, BilibiliPickResult>>(() => readLocal(STORAGE_KEYS.BILI_CACHE, {}));
   const [biliLoading, setBiliLoading] = useState(false);
   const [launchingEventId, setLaunchingEventId] = useState<string | null>(null);
+  const isPollutedTestSchedule = (list: StudyEvent[] | null | undefined) =>
+    Array.isArray(list) && list.length === 1 && list[0]?.id === "ev-sync-1";
+
   const [rawEvents, setRawEvents] = useState<StudyEvent[]>(() => {
     const saved = readLocal<StudyEvent[] | null>(STORAGE_KEYS.EVENTS, null);
-    return saved && saved.length > 0 ? saved : getDefaultSnapshotEvents();
+    if (saved && saved.length > 0 && !isPollutedTestSchedule(saved)) return saved;
+    return getDefaultSnapshotEvents();
   });
-  const [sourceMeta, setSourceMeta] = useState<ScheduleSourceMeta>(() => readLocal(STORAGE_KEYS.SOURCE_META, getDefaultSourceMeta()));
+  const [sourceMeta, setSourceMeta] = useState<ScheduleSourceMeta>(() => {
+    const saved = readLocal<ScheduleSourceMeta | null>(STORAGE_KEYS.SOURCE_META, null);
+    if (saved && typeof saved.label === "string" && !saved.label.includes("跨端测试课表")) return saved;
+    return getDefaultSourceMeta();
+  });
   const [timezone, setTimezone] = useState<DisplayTimezone>("Asia/Shanghai");
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [showRoutines, setShowRoutines] = useState(true);
@@ -132,7 +140,7 @@ export function App() {
   const [zenOpen, setZenOpen] = useState(false);
   const {
     distractionMap, activeTimerEventId, screenCaptureSupported, screenCaptureActive,
-    enableScreenCapture, disableScreenCapture, toggleTimer, getRecord,
+    enableScreenCapture, disableScreenCapture, toggleTimer, getRecord, mergeRemoteDistractionMap,
   } = useStudyFocusTimer(rawEvents);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>(() => readLocal(STORAGE_KEYS.ACTIVITY_LOG, []));
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -452,16 +460,17 @@ export function App() {
         if (isAdminOverride || isNewer) {
           suppressAutoPushRef.current = true;
           const currentEvents = rawEventsRef.current;
-          const effectiveEvents = Array.isArray(data.customEvents) && data.customEvents.length > 0 ? data.customEvents : currentEvents;
-          if (Array.isArray(data.customEvents) && data.customEvents.length > 0 && JSON.stringify(data.customEvents) !== JSON.stringify(currentEvents)) {
-            setRawEvents(data.customEvents);
-            writeLocal(STORAGE_KEYS.EVENTS, data.customEvents);
+          const remoteEventsValid = Array.isArray(data.customEvents) && data.customEvents.length > 0 && !isPollutedTestSchedule(data.customEvents);
+          const effectiveEvents = remoteEventsValid ? data.customEvents! : currentEvents;
+          if (remoteEventsValid && JSON.stringify(data.customEvents) !== JSON.stringify(currentEvents)) {
+            setRawEvents(data.customEvents!);
+            writeLocal(STORAGE_KEYS.EVENTS, data.customEvents!);
           }
-          if (data.sourceMeta && typeof data.sourceMeta === "object") {
+          if (data.sourceMeta && typeof data.sourceMeta === "object" && !(typeof data.sourceMeta.label === "string" && data.sourceMeta.label.includes("跨端测试课表"))) {
             setSourceMeta(data.sourceMeta);
             writeLocal(STORAGE_KEYS.SOURCE_META, data.sourceMeta);
           }
-          if (Array.isArray(data.students) && data.students.length > 0) {
+          if (Array.isArray(data.students) && data.students.length > 0 && !(data.students.length === 1 && data.students[0]?.name === "测试同学")) {
             setStudents(data.students);
             writeLocal(STORAGE_KEYS.STUDENTS, data.students);
           }
@@ -475,7 +484,7 @@ export function App() {
             writeLocal(STORAGE_KEYS.ACTIVITY_LOG, data.activityLog);
           }
           if (data.distractionMap && Object.keys(data.distractionMap).length) {
-            writeLocal("studylaunch.distractionMap.v1", mergeDistractionMaps(readLocal("studylaunch.distractionMap.v1", {}), data.distractionMap));
+            mergeRemoteDistractionMap(data.distractionMap);
           }
           setCompletedMap(buildAuthoritativeMap(effectiveEvents, data.completedIds, data.completedKeys));
           if (data.checklistMap && Object.keys(data.checklistMap).length) setChecklistMap((prev) => ({ ...prev, ...data.checklistMap }));
@@ -496,10 +505,13 @@ export function App() {
           if (data.aiChatMap && Object.keys(data.aiChatMap).length) {
             setAiChatMap((prev) => { const m = { ...prev, ...data.aiChatMap }; writeLocal("studylaunch.aiChatMap.v1", m); return m; });
           }
-          if (isInitial) { if (data.lastDate) setSelectedDate(data.lastDate); if (data.lastEventId) setSelectedEventId(data.lastEventId); }
+          if (isInitial) {
+            if (data.lastDate && effectiveEvents.some((e) => e.date === data.lastDate)) setSelectedDate(data.lastDate);
+            if (data.lastEventId && effectiveEvents.some((e) => e.id === data.lastEventId)) setSelectedEventId(data.lastEventId);
+          }
           if (remoteUpdatedAt) { lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt); }
           if (hasSyncedAdminRevRef.current) showToast(isAdminOverride ? "后台管理员已调整学习进度，当前页面已实时同步。" : "检测到另一台设备更新了课表、进度、笔记或错题，已自动同步。");
-          window.setTimeout(() => { suppressAutoPushRef.current = false; }, 1200);
+          window.setTimeout(() => { suppressAutoPushRef.current = false; }, 120);
         } else if (remoteUpdatedAt) {
           lastRemoteUpdatedAtRef.current = remoteUpdatedAt; setLastCrossDeviceSyncAt(remoteUpdatedAt);
         }
@@ -520,7 +532,7 @@ export function App() {
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onFocus);
     return () => { cancelled = true; window.clearTimeout(initialTimeout); window.clearInterval(timer); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onFocus); };
-  }, [viewMode, showToast]);
+  }, [viewMode, showToast, mergeRemoteDistractionMap]);
 
   const handleManualSyncProgress = useCallback(async () => {
     setManualSyncStatus("syncing");
@@ -964,15 +976,6 @@ export function App() {
           completedCount={completedTodayCount} totalStudyCount={actionableDayEvents.length}
           onJumpToNow={handleJumpToNow} deviceProfile={deviceProfile} onOpenSettings={() => setSettingsOpen(true)}
         />
-      )}
-
-      {initialSyncing && (
-        <div role="status" aria-live="polite" className="studylaunch-shell mx-auto mt-2 max-w-[1440px] px-3 sm:px-6">
-          <div className="hig-hairline inline-flex items-center gap-2 rounded-full bg-white/90 px-3.5 py-1.5 text-[11px] font-medium text-[#005BB5] shadow-2xs">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-[#0071E3]" />
-            <span>正在获取手机与电脑最新同步进度...</span>
-          </div>
-        </div>
       )}
 
       <DeviceWelcome

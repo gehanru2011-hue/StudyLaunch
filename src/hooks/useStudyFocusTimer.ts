@@ -171,11 +171,36 @@ export function useStudyFocusTimer(events: StudyEvent[]) {
     setActiveTimerEventId(null);
   }, [flushAwayDurationIfNeeded]);
 
+  const mergeRemoteDistractionMap = useCallback((remote: Record<string, DistractionRecord>) => {
+    if (!remote || typeof remote !== "object") return;
+    const prev = mapRef.current;
+    let changed = false;
+    const next: Record<string, DistractionRecord> = { ...prev };
+    for (const [id, r] of Object.entries(remote)) {
+      if (!r || typeof r !== "object") continue;
+      const cur = next[id];
+      const merged: DistractionRecord = {
+        awayCount: Math.max(cur?.awayCount || 0, Number(r.awayCount) || 0),
+        awaySec: Math.max(cur?.awaySec || 0, Number(r.awaySec) || 0),
+        focusSec: Math.max(cur?.focusSec || 0, Number(r.focusSec) || 0),
+      };
+      if (!cur || cur.awayCount !== merged.awayCount || cur.awaySec !== merged.awaySec || cur.focusSec !== merged.focusSec) {
+        next[id] = merged;
+        changed = true;
+      }
+    }
+    if (changed) {
+      mapRef.current = next;
+      saveJson(STORAGE_DISTRACTION_KEY, next);
+      setDistractionMap(next);
+    }
+  }, []);
+
   const toggleTimer = useCallback((eventId: string) => { if (activeTimerEventId === eventId) pauseTimer(); else startTimer(eventId); }, [activeTimerEventId, pauseTimer, startTimer]);
   const getRecord = useCallback((eventId: string): DistractionRecord => distractionMap[eventId] || EMPTY_RECORD, [distractionMap]);
 
   return {
     distractionMap, activeTimerEventId, screenCaptureSupported, screenCaptureActive,
-    enableScreenCapture, disableScreenCapture, startTimer, pauseTimer, toggleTimer, flushAwayDurationIfNeeded, getRecord,
+    enableScreenCapture, disableScreenCapture, startTimer, pauseTimer, toggleTimer, flushAwayDurationIfNeeded, getRecord, mergeRemoteDistractionMap,
   };
 }

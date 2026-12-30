@@ -14,3 +14,4 @@ tests/
 *.tsbuildinfo
 *.log
 .DS_Store
+.parent-portal-local.json

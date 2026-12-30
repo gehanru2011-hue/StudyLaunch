@@ -49,8 +49,8 @@ export function HeaderBar({
           <div className="hig-hairline flex items-center rounded-full bg-[#F5F5F7]/90 px-1 py-0.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]">
             <button type="button" disabled={!canPrev} onClick={() => canPrev && onSelectDate(availableDates[idx - 1])} aria-label="前一天" className="flex h-9 w-9 items-center justify-center rounded-full text-[#1D1D1F] transition hover:bg-white hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-35"><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
             <label className="sr-only" htmlFor="date-selector">选择学习日期</label>
-            <select id="date-selector" value={selectedDate} onChange={(e) => onSelectDate(e.target.value)} className="h-9 bg-transparent px-2 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F] focus:outline-none">
-              {availableDates.map((d) => <option key={d} value={d}>{formatChineseDate(d)}</option>)}
+            <select id="date-selector" value={selectedDate} onChange={(e) => onSelectDate(e.target.value)} className="h-9 cursor-pointer bg-transparent px-2 text-sm font-semibold tracking-[-0.01em] text-[#1D1D1F] focus:outline-none">
+              {availableDates.map((d) => <option key={d} value={d} className="bg-white text-[#1D1D1F]">{formatChineseDate(d)}</option>)}
             </select>
             {dayLabel && <span className="hidden rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#0071E3] shadow-[0_1px_2px_rgba(0,0,0,0.06)] md:inline-block">{dayLabel}</span>}
             <button type="button" disabled={!canNext} onClick={() => canNext && onSelectDate(availableDates[idx + 1])} aria-label="后一天" className="flex h-9 w-9 items-center justify-center rounded-full text-[#1D1D1F] transition hover:bg-white hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-35"><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
@@ -61,8 +61,8 @@ export function HeaderBar({
           </button>
 
           <label className="sr-only" htmlFor="timezone-selector">展示时区</label>
-          <select id="timezone-selector" value={timezone} onChange={(e) => onTimezoneChange(e.target.value as DisplayTimezone)} className="hig-hairline hig-touch-target rounded-full bg-white/95 px-3 text-xs font-medium text-[#424245] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[#C7C7CC]">
-            {TIMEZONE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          <select id="timezone-selector" value={timezone} onChange={(e) => onTimezoneChange(e.target.value as DisplayTimezone)} className="hig-hairline hig-touch-target cursor-pointer rounded-full bg-white/95 px-3 text-xs font-medium text-[#424245] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[#C7C7CC]">
+            {TIMEZONE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value} className="bg-white text-[#1D1D1F]">{opt.label}</option>)}
           </select>
 
           <div className="hig-hairline flex h-9 items-center gap-1.5 rounded-full bg-[#FAFAFC]/95 px-2.5 text-xs font-medium text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:h-11 sm:gap-2 sm:px-3.5" title="当前日期可学习任务打卡进度">

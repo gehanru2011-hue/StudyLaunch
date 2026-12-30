@@ -1,12 +1,15 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "your-gcp-project-id";
 const FIRESTORE_DOC_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/studylaunch-db/documents`;
-const LOCAL_STORE_PATH = path.join(ROOT_DIR, ".parent-portal-local.json");
+const LOCAL_STORE_PATH = process.env.VITEST
+  ? path.join(os.tmpdir(), "studylaunch-parent-portal-test.json")
+  : path.join(ROOT_DIR, ".parent-portal-local.json");
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface ParentActivityEntry {
@@ -171,6 +174,9 @@ async function firestoreSetJson(docPath: string, data: unknown): Promise<boolean
     body: JSON.stringify({ fields: { payload: { stringValue: JSON.stringify(data) }, updatedAt: { stringValue: new Date().toISOString() } } }),
     signal: AbortSignal.timeout(8000),
   });
+  if (!resp.ok) {
+    console.error("[Firestore PATCH failed]", docPath, resp.status, (await resp.text().catch(() => "")).slice(0, 200));
+  }
   return resp.ok;
 }
 
@@ -265,11 +271,25 @@ export async function saveParentProgressSnapshot(
   }
   const nextRev = options?.isAdmin ? currentRev + 1 : currentRev;
   const updatedAt = new Date().toISOString();
+  const mergedDistraction: Record<string, ParentDistractionRecord> = options?.isAdmin
+    ? (snapshot.distractionMap || {})
+    : { ...(existing.distractionMap || {}) };
+  if (!options?.isAdmin && snapshot.distractionMap && typeof snapshot.distractionMap === "object") {
+    for (const [id, rec] of Object.entries(snapshot.distractionMap)) {
+      if (!rec || typeof rec !== "object") continue;
+      const prev = mergedDistraction[id];
+      mergedDistraction[id] = {
+        awayCount: Math.max(prev?.awayCount || 0, Number(rec.awayCount) || 0),
+        awaySec: Math.max(prev?.awaySec || 0, Number(rec.awaySec) || 0),
+        focusSec: Math.max(prev?.focusSec || 0, Number(rec.focusSec) || 0),
+      };
+    }
+  }
   const clean: ParentProgressSnapshot = {
     completedIds: Array.isArray(snapshot.completedIds) ? snapshot.completedIds.slice(0, 500) : [],
     completedKeys: Array.isArray(snapshot.completedKeys) ? snapshot.completedKeys.slice(0, 500) : [],
     checklistMap: snapshot.checklistMap || {},
-    distractionMap: snapshot.distractionMap || {},
+    distractionMap: mergedDistraction,
     lessonNotesMap: snapshot.lessonNotesMap ?? existing.lessonNotesMap ?? {},
     lessonReportsMap: snapshot.lessonReportsMap ?? existing.lessonReportsMap ?? {},
     sm2Map: snapshot.sm2Map ?? existing.sm2Map ?? {},
