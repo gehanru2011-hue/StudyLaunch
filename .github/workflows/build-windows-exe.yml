@@ -1,0 +1,52 @@
+name: Build StudyLaunch Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "StudyLaunch Web URL to embed in the Windows EXE"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "desktop-win/**"
+      - ".github/workflows/build-windows-exe.yml"
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Inject StudyLaunch URL
+        shell: pwsh
+        env:
+          INPUT_URL: ${{ github.event.inputs.app_url }}
+          VAR_URL: ${{ vars.STUDYLAUNCH_URL }}
+        run: |
+          $target = if ($env:INPUT_URL) { $env:INPUT_URL } else { $env:VAR_URL }
+          if ($target) {
+            $path = "desktop-win/Program.cs"
+            $content = Get-Content -Raw -Path $path
+            $content = $content.Replace("__STUDYLAUNCH_URL__", $target.Trim())
+            Set-Content -Path $path -Value $content -Encoding UTF8
+          }
+
+      - name: Publish single-file StudyLaunch.exe
+        working-directory: desktop-win
+        run: |
+          dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+          dir publish
+
+      - name: Upload StudyLaunch.exe Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyLaunch-Windows-EXE
+          path: desktop-win/publish/StudyLaunch.exe
+          retention-days: 30
