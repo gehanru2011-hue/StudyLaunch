@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DeviceWelcome from "./components/DeviceWelcome.js";
 import { Calendar, ChevronRight, X } from "lucide-react";
 import type { User } from "firebase/auth";
@@ -17,15 +17,33 @@ import { MobileZteDrawer } from "./components/MobileZteDrawer.js";
 import { ScheduleTimeline } from "./components/ScheduleTimeline.js";
 import { LearningPackPanel } from "./components/LearningPackPanel.js";
 import { AddTaskModal, SettingsModal } from "./components/Modals.js";
-import { ParentDashboard } from "./components/ParentDashboard.js";
-import { ZenFocusOverlay } from "./components/ZenFocusOverlay.js";
 import { DigestReviewPanel } from "./components/DigestReviewPanel.js";
-import { AiScheduleBuilderModal } from "./components/AiScheduleBuilderModal.js";
-import {
-  AiWorkspaceModal,
-  type AiWorkspaceTab,
-  type StoredLessonReport,
+import type {
+  AiWorkspaceTab,
+  LessonNoteItem,
+  StoredLessonReport,
 } from "./components/AiWorkspaceModal.js";
+
+const ParentDashboard = lazy(() =>
+  import("./components/ParentDashboard.js").then((m) => ({
+    default: m.ParentDashboard,
+  }))
+);
+const ZenFocusOverlay = lazy(() =>
+  import("./components/ZenFocusOverlay.js").then((m) => ({
+    default: m.ZenFocusOverlay,
+  }))
+);
+const AiScheduleBuilderModal = lazy(() =>
+  import("./components/AiScheduleBuilderModal.js").then((m) => ({
+    default: m.AiScheduleBuilderModal,
+  }))
+);
+const AiWorkspaceModal = lazy(() =>
+  import("./components/AiWorkspaceModal.js").then((m) => ({
+    default: m.AiWorkspaceModal,
+  }))
+);
 import { useStudyFocusTimer } from "./hooks/useStudyFocusTimer.js";
 import { useDeviceProfile } from "./hooks/useDeviceProfile.js";
 import {
@@ -279,6 +297,28 @@ export function App() {
       return {};
     }
   });
+  const [lessonNotesMap, setLessonNotesMap] = useState<
+    Record<string, LessonNoteItem[]>
+  >(() => {
+    try {
+      const raw = localStorage.getItem("studylaunch_lesson_notes_map_v1");
+      return raw ? (JSON.parse(raw) as Record<string, LessonNoteItem[]>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleSaveLessonNotes = (eventId: string, nextNotes: LessonNoteItem[]) => {
+    setLessonNotesMap((prev) => {
+      const next = { ...prev, [eventId]: nextNotes };
+      try {
+        localStorage.setItem("studylaunch_lesson_notes_map_v1", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const handleSaveLessonReport = (eventId: string, report: StoredLessonReport) => {
     setLessonReportsMap((prev) => {
@@ -639,6 +679,8 @@ export function App() {
             completedKeys,
             checklistMap: nextChecklistMap,
             distractionMap,
+            lessonNotesMap,
+            lessonReportsMap,
             lastDate: selectedDate,
             lastEventId: selectedEventId || undefined,
             lastEventTitle: selectedEvent?.title,
@@ -723,6 +765,8 @@ export function App() {
       activityLog,
       rawEvents,
       distractionMap,
+      lessonNotesMap,
+      lessonReportsMap,
       selectedDate,
       selectedEventId,
       selectedEvent?.title,
@@ -754,6 +798,8 @@ export function App() {
           completedIds?: string[];
           completedKeys?: string[];
           checklistMap?: Record<string, boolean[]>;
+          lessonNotesMap?: Record<string, LessonNoteItem[]>;
+          lessonReportsMap?: Record<string, StoredLessonReport>;
           lastDate?: string;
           lastEventId?: string;
           updatedAt?: string;
@@ -771,6 +817,8 @@ export function App() {
             ((data.completedIds && data.completedIds.length > 0) ||
               (data.completedKeys && data.completedKeys.length > 0) ||
               (data.checklistMap && Object.keys(data.checklistMap).length > 0) ||
+              (data.lessonNotesMap && Object.keys(data.lessonNotesMap).length > 0) ||
+              (data.lessonReportsMap && Object.keys(data.lessonReportsMap).length > 0) ||
               data.lastDate ||
               remoteRev > 0)
         );
@@ -796,6 +844,34 @@ export function App() {
 
           if (data.checklistMap && Object.keys(data.checklistMap).length > 0) {
             setChecklistMap((prev) => ({ ...prev, ...data.checklistMap }));
+          }
+          if (data.lessonNotesMap && Object.keys(data.lessonNotesMap).length > 0) {
+            setLessonNotesMap((prev) => {
+              const merged = { ...prev, ...data.lessonNotesMap };
+              try {
+                localStorage.setItem(
+                  "studylaunch_lesson_notes_map_v1",
+                  JSON.stringify(merged)
+                );
+              } catch {
+                // ignore
+              }
+              return merged;
+            });
+          }
+          if (data.lessonReportsMap && Object.keys(data.lessonReportsMap).length > 0) {
+            setLessonReportsMap((prev) => {
+              const merged = { ...prev, ...data.lessonReportsMap };
+              try {
+                localStorage.setItem(
+                  "studylaunch_lesson_reports_v1",
+                  JSON.stringify(merged)
+                );
+              } catch {
+                // ignore
+              }
+              return merged;
+            });
           }
           if (isInitial) {
             if (data.lastDate) setSelectedDate(data.lastDate);
@@ -1679,10 +1755,18 @@ export function App() {
 
   if (viewMode === "parent") {
     return (
-      <ParentDashboard
-        allEvents={events}
-        onBackToStudy={() => setViewMode("study")}
-      />
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[#F5F5F7] text-xs text-[#6E6E73]">
+            正在加载家长监督后台...
+          </div>
+        }
+      >
+        <ParentDashboard
+          allEvents={events}
+          onBackToStudy={() => setViewMode("study")}
+        />
+      </Suspense>
     );
   }
 
@@ -2094,19 +2178,21 @@ export function App() {
       </main>
 
       {zenOpen && selectedEvent && (
-        <ZenFocusOverlay
-          event={selectedEvent}
-          pack={activePack}
-          biliPick={activeBiliPick}
-          record={getRecord(selectedEvent.id)}
-          isTimerRunning={activeTimerEventId === selectedEvent.id}
-          checkedItems={checklistMap[selectedEvent.id] || []}
-          onToggleTimer={() => toggleTimer(selectedEvent.id)}
-          onToggleChecklistItem={handleToggleChecklistItem}
-          onToggleComplete={handleToggleComplete}
-          onLaunchDirectVideo={(ev) => void handleDirectLaunchVideo(ev)}
-          onExitZen={() => setZenOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <ZenFocusOverlay
+            event={selectedEvent}
+            pack={activePack}
+            biliPick={activeBiliPick}
+            record={getRecord(selectedEvent.id)}
+            isTimerRunning={activeTimerEventId === selectedEvent.id}
+            checkedItems={checklistMap[selectedEvent.id] || []}
+            onToggleTimer={() => toggleTimer(selectedEvent.id)}
+            onToggleChecklistItem={handleToggleChecklistItem}
+            onToggleComplete={handleToggleComplete}
+            onLaunchDirectVideo={(ev) => void handleDirectLaunchVideo(ev)}
+            onExitZen={() => setZenOpen(false)}
+          />
+        </Suspense>
       )}
 
       <SettingsModal
@@ -2137,54 +2223,62 @@ export function App() {
         onAddTask={handleAddTask}
       />
 
-      <AiScheduleBuilderModal
-        open={scheduleBuilderOpen}
-        onClose={() => setScheduleBuilderOpen(false)}
-        currentEvents={rawEvents}
-        students={students}
-        activeStudentId={activeStudentId}
-        gptConfig={gptConfig}
-        onSwitchStudent={handleSwitchStudent}
-        onAddStudent={handleAddStudent}
-        onDeleteStudent={handleDeleteStudent}
-        onApplySchedule={handleApplyGeneratedSchedule}
-      />
+      {scheduleBuilderOpen && (
+        <Suspense fallback={null}>
+          <AiScheduleBuilderModal
+            open={scheduleBuilderOpen}
+            onClose={() => setScheduleBuilderOpen(false)}
+            currentEvents={rawEvents}
+            students={students}
+            activeStudentId={activeStudentId}
+            gptConfig={gptConfig}
+            onSwitchStudent={handleSwitchStudent}
+            onAddStudent={handleAddStudent}
+            onDeleteStudent={handleDeleteStudent}
+            onApplySchedule={handleApplyGeneratedSchedule}
+          />
+        </Suspense>
+      )}
 
-      {selectedEvent && (
-        <AiWorkspaceModal
-          open={aiWorkspaceOpen}
-          initialTab={aiWorkspaceTab}
-          event={selectedEvent}
-          pack={activePack}
-          checkedItems={checklistMap[selectedEvent.id] || []}
-          gptConfig={gptConfig}
-          hasServerOpenAiKey={Boolean(serverConfig?.hasServerOpenAiKey)}
-          hasServerGeminiKey={Boolean(serverConfig?.hasServerGeminiKey)}
-          sessionGeminiKey={sessionApiKey}
-          onSaveSessionGeminiKey={handleSaveSessionApiKey}
-          savedReport={lessonReportsMap[selectedEvent.id] || null}
-          studentName={activeStudent?.name}
-          onClose={() => setAiWorkspaceOpen(false)}
-          onSaveGptConfig={handleSaveGptConfig}
-          onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}
-          onDisconnectGpt={() =>
-            handleSaveGptConfig({
-              apiKey: "",
-              baseUrl: "",
-              model: "openai/gpt-4o-mini",
-              provider: "openrouter",
-              connectedViaOAuth: false,
-            })
-          }
-          onSaveLessonReport={handleSaveLessonReport}
-          onMarkCourseCompleted={(eventId) => {
-            if (!completedMap[eventId]) {
-              handleToggleComplete(eventId);
+      {aiWorkspaceOpen && selectedEvent && (
+        <Suspense fallback={null}>
+          <AiWorkspaceModal
+            open={aiWorkspaceOpen}
+            initialTab={aiWorkspaceTab}
+            event={selectedEvent}
+            pack={activePack}
+            checkedItems={checklistMap[selectedEvent.id] || []}
+            gptConfig={gptConfig}
+            hasServerOpenAiKey={Boolean(serverConfig?.hasServerOpenAiKey)}
+            hasServerGeminiKey={Boolean(serverConfig?.hasServerGeminiKey)}
+            sessionGeminiKey={sessionApiKey}
+            onSaveSessionGeminiKey={handleSaveSessionApiKey}
+            savedReport={lessonReportsMap[selectedEvent.id] || null}
+            syncedNotes={lessonNotesMap[selectedEvent.id]}
+            onSaveLessonNotes={handleSaveLessonNotes}
+            studentName={activeStudent?.name}
+            onClose={() => setAiWorkspaceOpen(false)}
+            onSaveGptConfig={handleSaveGptConfig}
+            onStartOpenRouterOAuth={handleStartOpenRouterOAuth}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenScheduleBuilder={() => setScheduleBuilderOpen(true)}
+            onDisconnectGpt={() =>
+              handleSaveGptConfig({
+                apiKey: "",
+                baseUrl: "",
+                model: "openai/gpt-4o-mini",
+                provider: "openrouter",
+                connectedViaOAuth: false,
+              })
             }
-          }}
-        />
+            onSaveLessonReport={handleSaveLessonReport}
+            onMarkCourseCompleted={(eventId) => {
+              if (!completedMap[eventId]) {
+                handleToggleComplete(eventId);
+              }
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

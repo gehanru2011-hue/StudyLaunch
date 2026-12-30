@@ -55,6 +55,8 @@ export interface ParentProgressSnapshot {
   completedKeys?: string[];
   checklistMap: Record<string, boolean[]>;
   distractionMap?: Record<string, ParentDistractionRecord>;
+  lessonNotesMap?: Record<string, unknown[]>;
+  lessonReportsMap?: Record<string, unknown>;
   lastDate: string;
   lastEventId?: string;
   lastEventTitle?: string;

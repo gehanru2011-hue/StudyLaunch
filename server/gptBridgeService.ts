@@ -276,3 +276,113 @@ export async function callGptChatCompletion(
     usage: json.usage,
   };
 }
+
+/**
+ * Streams OpenAI-compatible chat completions (including multimodal image_url messages)
+ * chunk-by-chunk via onDelta callback. Falls back gracefully to non-streaming for Anthropic.
+ */
+export async function streamGptChatCompletion(
+  req: GptChatRequest,
+  onDelta: (delta: string) => void
+): Promise<{ reply: string; model: string }> {
+  const providerKey = (req.provider || "openai").toLowerCase();
+  const preset = PROVIDER_DEFAULTS[providerKey] || PROVIDER_DEFAULTS.openai;
+  const base = (req.baseUrl || preset.baseUrl).replace(/\/+$/, "");
+  const model = req.model?.trim() || preset.model;
+
+  if (providerKey === "claude" || base.includes("anthropic.com")) {
+    const res = await callGptChatCompletion(req);
+    onDelta(res.reply);
+    return { reply: res.reply, model: res.model };
+  }
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (req.apiKey) {
+    headers.Authorization = `Bearer ${req.apiKey}`;
+  }
+  if (base.includes("openrouter.ai")) {
+    headers["HTTP-Referer"] = "https://studylaunch.app";
+    headers["X-Title"] = "StudyLaunch AI Tutor";
+  }
+
+  const wireMessages = req.messages.map((m) => {
+    if (m.imageDataUrls && m.imageDataUrls.length > 0) {
+      return {
+        role: m.role,
+        content: [
+          { type: "text", text: m.content },
+          ...m.imageDataUrls.map((url) => ({
+            type: "image_url",
+            image_url: { url },
+          })),
+        ],
+      };
+    }
+    return { role: m.role, content: m.content };
+  });
+
+  const endpoint = base.endsWith("/chat/completions")
+    ? base
+    : `${base}/chat/completions`;
+
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model,
+      messages: wireMessages,
+      temperature: req.temperature ?? 0.4,
+      stream: true,
+    }),
+    signal: AbortSignal.timeout(90_000),
+  });
+
+  if (!resp.ok || !resp.body) {
+    const raw = await resp.text().catch(() => "");
+    throw new Error(`AI 流式接口调用失败 (HTTP ${resp.status}): ${raw.slice(0, 300)}`);
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let fullReply = "";
+  let resolvedModel = model;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(payload) as {
+          model?: string;
+          choices?: Array<{ delta?: { content?: string } }>;
+        };
+        if (parsed.model) resolvedModel = parsed.model;
+        const delta = parsed.choices?.[0]?.delta?.content;
+        if (delta) {
+          fullReply += delta;
+          onDelta(delta);
+        }
+      } catch {
+        // ignore partial/malformed SSE frames
+      }
+    }
+  }
+
+  if (!fullReply.trim()) {
+    throw new Error("AI 流式接口返回了空内容，请检查模型名称或稍后重试。");
+  }
+
+  return { reply: fullReply, model: resolvedModel };
+}
+

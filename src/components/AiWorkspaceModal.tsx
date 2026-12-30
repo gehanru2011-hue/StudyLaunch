@@ -58,6 +58,7 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   model?: string;
+  imageDataUrls?: string[];
 }
 
 export type AiWorkspaceTab = "tutor" | "quiz" | "notes" | "connect";
@@ -74,6 +75,8 @@ interface AiWorkspaceModalProps {
   sessionGeminiKey?: string;
   onSaveSessionGeminiKey?: (key: string) => void;
   savedReport: StoredLessonReport | null;
+  syncedNotes?: LessonNoteItem[];
+  onSaveLessonNotes?: (eventId: string, notes: LessonNoteItem[]) => void;
   studentName?: string;
   onClose: () => void;
   onSaveGptConfig: (config: GptBridgeConfig) => void;
@@ -178,6 +181,8 @@ export function AiWorkspaceModal({
   sessionGeminiKey,
   onSaveSessionGeminiKey,
   savedReport,
+  syncedNotes,
+  onSaveLessonNotes,
   studentName,
   onClose,
   onSaveGptConfig,
@@ -197,10 +202,12 @@ export function AiWorkspaceModal({
   const [planModels, setPlanModels] = useState<ChatGptPlanModelItem[]>([]);
   const [selectedPlanModel, setSelectedPlanModel] = useState<string>("");
 
-  // Codex-style Tutor Chat State
+  // Codex-style Tutor Chat State (with SSE streaming + multimodal vision)
   const [tutorStyle, setTutorStyle] = useState<TutorStyle>("feynman");
   const [chatByEvent, setChatByEvent] = useState<Record<string, ChatMessage[]>>({});
   const [draft, setDraft] = useState("");
+  const [chatPendingImage, setChatPendingImage] = useState<string | null>(null);
+  const chatFileInputRef = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -296,6 +303,13 @@ export function AiWorkspaceModal({
     [event, pack, checkedItems, tutorStyle]
   );
 
+  // Hydrate notes from cross-device syncedNotes when available
+  useEffect(() => {
+    if (syncedNotes && syncedNotes.length > 0) {
+      setNotes(syncedNotes);
+    }
+  }, [syncedNotes]);
+
   const persistNotes = (next: LessonNoteItem[]) => {
     setNotes(next);
     try {
@@ -303,12 +317,25 @@ export function AiWorkspaceModal({
     } catch {
       // ignore storage quota errors
     }
+    onSaveLessonNotes?.(event.id, next);
   };
 
-  // Send chat message inside Codex-style AI Tutor
-  const sendMessageToTutor = async (userContent: string, displayLabel?: string) => {
+  // Send chat message inside Codex-style AI Tutor (SSE live streaming + multimodal vision)
+  const sendMessageToTutor = async (
+    userContent: string,
+    displayLabel?: string,
+    attachedImages?: string[]
+  ) => {
     const trimmed = userContent.trim();
-    if (!trimmed || sending) return;
+    const imagesToSend =
+      attachedImages && attachedImages.length > 0
+        ? attachedImages
+        : chatPendingImage
+        ? [chatPendingImage]
+        : [];
+    const effectiveText =
+      trimmed || (imagesToSend.length > 0 ? "请结合我的学习档案，看图详细讲解这道题或截图内容。" : "");
+    if (!effectiveText || sending) return;
 
     if (!isAiConnected) {
       setChatError("尚未连接 AI 端口，请先前往「AI 连接中心」完成连接。");
@@ -317,11 +344,17 @@ export function AiWorkspaceModal({
 
     const userMsg: ChatMessage = {
       role: "user",
-      content: displayLabel || trimmed,
+      content: displayLabel || effectiveText,
+      ...(imagesToSend.length > 0 ? { imageDataUrls: imagesToSend } : {}),
     };
     const nextVisible = [...messages, userMsg];
-    setChatByEvent((prev) => ({ ...prev, [event.id]: nextVisible }));
+    // Append an empty assistant placeholder that fills token-by-token as SSE arrives
+    setChatByEvent((prev) => ({
+      ...prev,
+      [event.id]: [...nextVisible, { role: "assistant", content: "" }],
+    }));
     setDraft("");
+    setChatPendingImage(null);
     setSending(true);
     setChatError(null);
 
@@ -336,15 +369,23 @@ export function AiWorkspaceModal({
       const systemPrompt = buildPersonalizedSystemPrompt(event, learnerProfile);
       const apiMessages = [
         { role: "system" as const, content: systemPrompt },
-        ...messages.map((m) => ({ role: m.role, content: m.content })),
-        { role: "user" as const, content: trimmed },
+        ...messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+          ...(m.imageDataUrls?.length ? { imageDataUrls: m.imageDataUrls } : {}),
+        })),
+        {
+          role: "user" as const,
+          content: effectiveText,
+          ...(imagesToSend.length > 0 ? { imageDataUrls: imagesToSend } : {}),
+        },
       ];
 
       const primaryProvider = isChatGptPlanConnected
         ? "chatgpt-plan"
         : gptConfig.provider || "auto";
 
-      const resp = await fetch("/api/gpt/chat", {
+      const resp = await fetch("/api/gpt/chat/stream", {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -360,31 +401,79 @@ export function AiWorkspaceModal({
           messages: apiMessages,
         }),
       });
-      const data = (await resp.json()) as {
-        reply?: string;
-        model?: string;
-        routedVia?: string;
-        error?: string;
-      };
-      if (!resp.ok || !data.reply) {
-        if (data.error?.includes("ChatGPT")) {
-          fetch("/api/chatgpt-plan/status")
-            .then((r) => (r.ok ? r.json() : null))
-            .then((s: ChatGptPlanClientStatus | null) => {
-              if (s) setPlanStatus(s);
-            })
-            .catch(() => {});
-        }
-        throw new Error(data.error || "AI 回复失败，请检查连接状态。");
+
+      if (!resp.ok || !resp.body) {
+        const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || "AI 流式回复失败，请检查连接状态。");
       }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let accumulated = "";
+      let resolvedModel: string | undefined;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (!payload) continue;
+          let parsed: { delta?: string; done?: boolean; model?: string; error?: string };
+          try {
+            parsed = JSON.parse(payload);
+          } catch {
+            continue;
+          }
+          if (parsed.error) {
+            if (parsed.error.includes("ChatGPT")) {
+              fetch("/api/chatgpt-plan/status")
+                .then((r) => (r.ok ? r.json() : null))
+                .then((s: ChatGptPlanClientStatus | null) => {
+                  if (s) setPlanStatus(s);
+                })
+                .catch(() => {});
+            }
+            throw new Error(parsed.error);
+          }
+          if (parsed.delta) {
+            accumulated += parsed.delta;
+            setChatByEvent((prev) => ({
+              ...prev,
+              [event.id]: [
+                ...nextVisible,
+                { role: "assistant", content: accumulated, model: resolvedModel },
+              ],
+            }));
+          }
+          if (parsed.done) {
+            resolvedModel = parsed.model;
+            setChatByEvent((prev) => ({
+              ...prev,
+              [event.id]: [
+                ...nextVisible,
+                { role: "assistant", content: accumulated, model: resolvedModel },
+              ],
+            }));
+          }
+        }
+      }
+
+      if (!accumulated.trim()) {
+        throw new Error("AI 未返回有效内容，请检查模型配置后重试。");
+      }
+    } catch (err) {
+      // Remove empty assistant placeholder on error
       setChatByEvent((prev) => ({
         ...prev,
-        [event.id]: [
-          ...nextVisible,
-          { role: "assistant", content: data.reply!, model: data.model },
-        ],
+        [event.id]: nextVisible,
       }));
-    } catch (err) {
       setChatError(err instanceof Error ? err.message : "网络异常");
     } finally {
       setSending(false);
@@ -1002,14 +1091,49 @@ export function AiWorkspaceModal({
                 </div>
               </div>
 
-              {/* Bottom Codex-style Floating Composer */}
+              {/* Bottom Codex-style Floating Composer (Supports Paste/Upload Image for Multimodal Vision) */}
               <div className="hig-hairline-t bg-white/95 px-4 py-3.5 sm:px-8">
                 <div className="mx-auto max-w-3xl">
                   <div className="hig-hairline rounded-[22px] bg-[#F5F5F7]/75 p-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] focus-within:border-[#0071E3]/50 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#0071E3]/10">
+                    {chatPendingImage && (
+                      <div className="mb-1.5 flex items-center gap-2 px-2 pt-1">
+                        <img
+                          src={chatPendingImage}
+                          alt="待发给 AI 的题目截图"
+                          className="h-14 w-14 rounded-xl border border-black/10 object-cover"
+                        />
+                        <div className="min-w-0 flex-1 text-[11px] text-[#515154]">
+                          已附带题目截图 · 将直接发给多模态 AI 看图讲题
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setChatPendingImage(null)}
+                          className="rounded-full bg-black/[0.06] px-2.5 py-1 text-[11px] text-[#515154] hover:bg-black/10"
+                        >
+                          移除
+                        </button>
+                      </div>
+                    )}
                     <textarea
                       rows={2}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
+                      onPaste={(e) => {
+                        const items = e.clipboardData?.items;
+                        if (!items) return;
+                        for (const item of items) {
+                          if (item.type.startsWith("image/")) {
+                            const file = item.getAsFile();
+                            if (file) {
+                              e.preventDefault();
+                              void compressPastedImage(file)
+                                .then((url) => setChatPendingImage(url))
+                                .catch(() => {});
+                              break;
+                            }
+                          }
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.shiftKey) {
                           e.preventDefault();
@@ -1018,18 +1142,44 @@ export function AiWorkspaceModal({
                       }}
                       placeholder={
                         isAiConnected
-                          ? `向 AI 导师提问关于《${event.title}》的任何问题…（Enter 发送，Shift+Enter 换行）`
+                          ? `向 AI 导师提问关于《${event.title}》的任何问题，或直接 Ctrl+V 粘贴错题截图看图讲题…`
                           : "请先在「AI 连接中心」连接 ChatGPT 套餐或 API Key 后开始对话"
                       }
                       className="w-full resize-none bg-transparent px-3 pt-1.5 pb-1 text-xs leading-relaxed text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
                     />
                     <div className="flex items-center justify-between gap-2 px-2 pt-1">
-                      <span className="truncate text-[10px] text-[#86868B]">
-                        已自动融合：{doubtsCount} 个曾有疑问 · {notesCount} 条笔记 · {masteredCount} 项已掌握
-                      </span>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <input
+                          ref={chatFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              void compressPastedImage(file)
+                                .then((url) => setChatPendingImage(url))
+                                .catch(() => {});
+                            }
+                            e.target.value = "";
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => chatFileInputRef.current?.click()}
+                          title="上传/拍照错题截图，直接发给 AI 看图讲题"
+                          className="hig-hairline inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 text-[11px] font-medium text-[#424245] transition hover:border-[#0071E3]/40 hover:text-[#0071E3]"
+                        >
+                          <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>看图讲题</span>
+                        </button>
+                        <span className="truncate text-[10px] text-[#86868B]">
+                          已融合：{doubtsCount} 疑问 · {notesCount} 笔记 · {masteredCount} 已掌握
+                        </span>
+                      </div>
                       <button
                         type="button"
-                        disabled={sending || !draft.trim()}
+                        disabled={sending || (!draft.trim() && !chatPendingImage)}
                         onClick={() => void sendMessageToTutor(draft)}
                         aria-label="发送消息"
                         className="hig-pill-primary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
