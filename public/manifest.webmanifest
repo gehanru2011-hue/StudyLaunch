@@ -1,0 +1,18 @@
+{
+  "name": "StudyLaunch — 日历驱动学习导航系统",
+  "short_name": "StudyLaunch",
+  "description": "Apple HIG 规范 · 跨端同步 · AI 智学空间",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F5F7",
+  "theme_color": "#F5F5F7",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

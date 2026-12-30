@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Calendar,
   ChevronDown,
@@ -48,7 +48,7 @@ interface MobileZteDrawerProps {
  * ZTE Portable WiFi (中兴随身WiFi) mobile admin-style collapsible left navigation drawer.
  * Eliminates the bulky top header bar on phones and folds all controls (date, timezone,
  * cross-device sync, schedule, AI Studio, parent portal, settings) into a clean slide-over
- * accordion drawer triggered by a compact floating handle.
+ * accordion drawer triggered by a compact floating handle or left-edge swipe gesture.
  */
 export function MobileZteDrawer({
   selectedDate,
@@ -76,6 +76,42 @@ export function MobileZteDrawer({
   const [open, setOpen] = useState(false);
   const [dateGroupOpen, setDateGroupOpen] = useState(true);
   const [toolsGroupOpen, setToolsGroupOpen] = useState(true);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Native iOS-style left-edge swipe right to open, swipe left to close
+  useEffect(() => {
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      if (!open && t.clientX <= 26) {
+        swipeStartRef.current = { x: t.clientX, y: t.clientY };
+      } else if (open) {
+        swipeStartRef.current = { x: t.clientX, y: t.clientY };
+      } else {
+        swipeStartRef.current = null;
+      }
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      const start = swipeStartRef.current;
+      swipeStartRef.current = null;
+      const t = e.changedTouches[0];
+      if (!start || !t) return;
+      const dx = t.clientX - start.x;
+      const dy = Math.abs(t.clientY - start.y);
+      if (dy > 60) return;
+      if (!open && dx > 55) {
+        setOpen(true);
+      } else if (open && dx < -55) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchend", onTouchEnd);
+    };
+  }, [open]);
 
   const idx = availableDates.indexOf(selectedDate);
   const canPrev = idx > 0;
