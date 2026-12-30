@@ -26,7 +26,7 @@ const ROUTINE_KEYWORDS = [
   "散步",
 ];
 
-const SPECIAL_KEYWORDS = ["FRC", "Robotics", "Kickoff", "竞赛开幕", "发布会", "仪式"];
+const SPECIAL_KEYWORDS = ["FRC", "Kickoff", "竞赛开幕", "发布会", "仪式"];
 
 const REVIEW_KEYWORDS = ["消化日", "复盘", "错题", "周测", "阶段总结", "整理"];
 

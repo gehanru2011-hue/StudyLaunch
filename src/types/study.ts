@@ -98,7 +98,33 @@ export interface BilibiliPickResult {
 }
 
 export interface DistractionRecord {
-  awayCount: number; // 切出次数
-  awaySec: number;   // 累计离开秒数
-  focusSec: number;  // 累计专注学习秒数
+  awayCount: number;
+  awaySec: number;
+  focusSec: number;
+}
+
+export type AiProviderId =
+  | "deepseek" | "gemini" | "claude" | "openai" | "openrouter"
+  | "siliconflow" | "qwen" | "kimi" | "glm" | "xai" | "groq" | "ollama" | "custom";
+
+export interface GptBridgeConfig {
+  apiKey: string;
+  provider: AiProviderId;
+  baseUrl: string;
+  model: string;
+  connectedViaOAuth: boolean;
+  customProviderName?: string;
+}
+
+export interface ChatGptPlanModelItem {
+  id: string;
+  name: string;
+  contextWindow?: number;
+}
+
+export interface ChatGptPlanClientStatus {
+  state: "disconnected" | "connected" | "sharing-disabled" | "reauth-required";
+  email?: string;
+  models?: ChatGptPlanModelItem[];
+  usageSettingsUrl: string;
 }
