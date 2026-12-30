@@ -336,7 +336,7 @@ export function App() {
   const sidebarExpanded = sidebarHovered || sidebarPinned;
 
   const handleSidebarMouseEnter = () => {
-    if (deviceProfile.isTouch) return;
+    if (deviceProfile.type !== "desktop") return;
     if (sidebarLeaveTimerRef.current !== null) {
       window.clearTimeout(sidebarLeaveTimerRef.current);
       sidebarLeaveTimerRef.current = null;
@@ -345,7 +345,7 @@ export function App() {
   };
 
   const handleSidebarMouseLeave = () => {
-    if (deviceProfile.isTouch || sidebarPinned) return;
+    if (deviceProfile.type !== "desktop" || sidebarPinned) return;
     if (sidebarLeaveTimerRef.current !== null) {
       window.clearTimeout(sidebarLeaveTimerRef.current);
     }
@@ -2007,7 +2007,7 @@ export function App() {
             {/* Desktop / Landscape Tablet Collapsed Slim Rail */}
             <div
               onClick={() => {
-                if (deviceProfile.isTouch) {
+                if (deviceProfile.type !== "desktop") {
                   setSidebarPinned((v) => !v);
                 } else {
                   setSidebarHovered(true);
@@ -2016,7 +2016,7 @@ export function App() {
               aria-hidden={sidebarExpanded}
               data-expanded={sidebarExpanded ? "true" : "false"}
               title={
-                deviceProfile.isTouch
+                deviceProfile.type !== "desktop"
                   ? "点击展开或收起今日日历"
                   : "鼠标移入或点击自动展开今日日历"
               }
