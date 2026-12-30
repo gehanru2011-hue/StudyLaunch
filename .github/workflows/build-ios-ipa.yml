@@ -1,0 +1,73 @@
+name: Build StudyLaunch iOS IPA (LiveContainer)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "StudyLaunch Web URL to embed in the IPA (e.g. https://your-service.run.app)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Configure embedded StudyLaunch URL
+        env:
+          INPUT_URL: ${{ github.event.inputs.app_url }}
+          VAR_URL: ${{ vars.STUDYLAUNCH_URL }}
+        run: |
+          TARGET_URL="${INPUT_URL:-$VAR_URL}"
+          if [ -n "$TARGET_URL" ]; then
+            python3 - <<'PY'
+          import os
+          url = os.environ["TARGET_URL"].strip()
+          p = "ios/project.yml"
+          s = open(p, "r", encoding="utf-8").read()
+          s = s.replace('STUDYLAUNCH_URL: "https://example.com"', f'STUDYLAUNCH_URL: "{url}"')
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+          fi
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app (iphoneos)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project StudyLaunch.xcodeproj \
+            -scheme StudyLaunch \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package StudyLaunch.ipa for LiveContainer
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/StudyLaunch.app Payload/StudyLaunch.app
+          zip -qry StudyLaunch.ipa Payload
+          ls -lh StudyLaunch.ipa
+
+      - name: Upload StudyLaunch.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyLaunch-iOS-IPA
+          path: ios/StudyLaunch.ipa
+          retention-days: 30
